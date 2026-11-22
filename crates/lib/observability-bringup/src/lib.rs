@@ -20,7 +20,12 @@ pub type Emitter =
 pub enum StartError {
     /// The store could not be migrated.
     #[error("migrating the observability store: {0}")]
-    Migrate(#[source] waymark_postgres_bringup::MigrateError<sqlx::migrate::MigrateError>),
+    Migrate(
+        #[source]
+        waymark_postgres_bringup::MigrateError<
+            waymark_observability_store_postgres_migrations::RunError,
+        >,
+    ),
 
     /// The observability write pool could not be brought up.
     #[error("bringing up the observability write pool: {0}")]
@@ -74,7 +79,18 @@ where
     waymark_postgres_bringup::migrate(
         &postgres_config.migrations,
         Some(SCHEMA.into()),
-        async |connection| waymark_observability_store_postgres_migrations::run(connection).await,
+        async |connection| {
+            waymark_migrations_interface::RunMigrations::run(
+                &waymark_observability_store_postgres_migrations::ObservabilityStorePostgresMigrations,
+                connection,
+                waymark_migrations_engine::run_flow::Params {
+                    transaction_mode: waymark_migrations_engine::run_flow::TransactionMode::WholeRun,
+                    run_lock_timeout: waymark_migrations_engine::run_flow::RunLockTimeout::NoTimeout,
+                },
+            )
+            .await
+            .map(|_outcome| ())
+        },
     )
     .await
     .map_err(StartError::Migrate)?;
@@ -144,7 +160,7 @@ pub enum StartEmitterOnlyError {
     MigrationsCheck(
         #[source]
         waymark_postgres_bringup::CheckMigrationsError<
-            waymark_sqlx_postgres_migrations::CheckError,
+            waymark_observability_store_postgres_migrations::CheckError,
         >,
     ),
 
@@ -172,16 +188,22 @@ where
 {
     let waymark_observability_store_config::WriteOnly::Postgres(postgres_config) = config;
 
-    // The migrations check first, on a connection of its own: it waits for
-    // a migration in progress, which the write pool's statement timeout
-    // would cut short. A store migrated to other migrations than this
-    // build's fails the bringup rather than losing every event written to
-    // it. The connection and the pool require the schema and never create
-    // it: only a process that migrates the store creates it.
+    // The migrations check first, on a read-only connection of its own. A
+    // store migrated to other migrations than this build's fails the
+    // bringup rather than losing every event written to it. The
+    // connection and the pool require the schema and never create it: only
+    // a process that migrates the store creates it.
     waymark_postgres_bringup::check_migrations(
         &postgres_config.migrations_check,
         Some(SCHEMA.into()),
-        async |connection| waymark_observability_store_postgres_migrations::check(connection).await,
+        async |connection| {
+            waymark_migrations_interface::CheckMigrations::check(
+                &waymark_observability_store_postgres_migrations::ObservabilityStorePostgresMigrations,
+                connection,
+                (),
+            )
+            .await
+        },
     )
     .await
     .map_err(StartEmitterOnlyError::MigrationsCheck)?;
