@@ -170,7 +170,18 @@ async fn main()
         // carry other credentials than the pool's, and the pool's statement
         // timeout is sized for the runtime's statements, not for migrations.
         waymark_postgres_bringup::migrate(&config.database.migrations, None, async |connection| {
-            waymark_backend_postgres_migrations::run(connection).await
+            waymark_migrations_interface::RunMigrations::run(
+                &waymark_backend_postgres_migrations::BackendPostgresMigrations,
+                connection,
+                waymark_migrations_engine::run_flow::Params {
+                    transaction_mode:
+                        waymark_migrations_engine::run_flow::TransactionMode::WholeRun,
+                    run_lock_timeout:
+                        waymark_migrations_engine::run_flow::RunLockTimeout::NoTimeout,
+                },
+            )
+            .await
+            .map(|_outcome| ())
         })
         .await?;
         checkpoint()?;

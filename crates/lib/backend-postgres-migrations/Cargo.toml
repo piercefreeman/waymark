@@ -5,9 +5,23 @@ publish.workspace = true
 edition = "2024"
 
 [dependencies]
-sqlx = { workspace = true, features = ["macros", "migrate", "postgres"] }
-waymark-sqlx-postgres-migrations = { workspace = true }
+waymark-migrations-engine = { workspace = true, features = ["interface"] }
+waymark-migrations-engine-migration = { workspace = true }
+waymark-migrations-engine-migrator = { workspace = true }
+waymark-migrations-engine-migrator-sqlx-postgres = { workspace = true }
+waymark-migrations-interface = { workspace = true }
+waymark-migrations-source = { workspace = true }
+
+nonempty-collections = { workspace = true }
+sqlx = { workspace = true, features = ["postgres"] }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+waymark-support-integration = { workspace = true }
+waymark-support-test = { workspace = true }
+
+sqlx = { workspace = true, features = ["runtime-tokio"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 
 [lib]
-test = false
 doctest = false
