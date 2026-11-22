@@ -138,9 +138,31 @@ async fn connect_durable_stack() -> Result<DurableStack, color_eyre::eyre::Repor
     let pool = connect_pool(&dsn)
         .await
         .wrap_err_with(|| format!("connect postgres backend: {dsn}"))?;
-    waymark_backend_postgres_migrations::run(&pool)
-        .await
-        .wrap_err("run postgres migrations for integration runner")?;
+    {
+        let mut connection = pool
+            .acquire()
+            .await
+            .wrap_err("acquire a connection for the postgres migrations")?;
+
+        let migrated = waymark_migrations_interface::RunMigrations::run(
+            &waymark_backend_postgres_migrations::BackendPostgresMigrations,
+            &mut connection,
+            waymark_migrations_engine::run_flow::Params {
+                transaction_mode: waymark_migrations_engine::run_flow::TransactionMode::WholeRun,
+                run_lock_timeout: waymark_migrations_engine::run_flow::RunLockTimeout::NoTimeout,
+            },
+        )
+        .await;
+
+        if migrated.is_err() {
+            // A connection the migrations failed on may still hold their
+            // session's state: it never goes back to the pool, and
+            // dropping it closes it.
+            drop(connection.detach());
+        }
+
+        migrated.wrap_err("run postgres migrations for integration runner")?;
+    }
 
     // Reset the durable tables so stale runnable workloads from prior
     // (crashed) runs cannot be revived into this run's execution subsystem.

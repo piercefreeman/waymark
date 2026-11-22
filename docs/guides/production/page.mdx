@@ -45,14 +45,19 @@ independently; only an [upgrade](#upgrades) needs an order.
 ## Migrations and upgrades {{ id: 'upgrades' }}
 
 Nodes migrate the database schema at startup. With HTTP enabled, `/healthz`
-becomes available after migration finishes.
+becomes available after migration finishes. All of a release's pending
+migrations of the main database are applied in one transaction: a migration
+that fails leaves the schema as it was. A node that starts while another one
+migrates the main database waits for it, up to the statement timeout of its
+migrations connection, and then finds the migrations applied.
 
-The bridge checks the schema only at startup. It waits up to
-`WAYMARK_MIGRATIONS_STATEMENT_TIMEOUT_MS` for an in-progress migration, then
-refuses to start unless the schema exactly matches its own migrations. An
-older node also refuses a newer schema. The bridge checks the observability
-store in the same way, using
-`WAYMARK_OBSERVABILITY_POSTGRES_MIGRATIONS_STATEMENT_TIMEOUT_MS`.
+The bridge never migrates. It checks the schema only at startup, and refuses
+to start unless the schema exactly matches its own migrations; it does not
+wait for a migration of the main database that is in progress. An older node
+also refuses a newer schema. The bridge checks the observability store at
+startup too, and waits up to
+`WAYMARK_OBSERVABILITY_POSTGRES_MIGRATIONS_STATEMENT_TIMEOUT_MS` for an
+in-progress migration of it.
 
 On a new database, start the app once a node is healthy. Until then,
 your app's workflow calls fail with `unable to boot waymark server`, and
@@ -60,8 +65,8 @@ each call tries again. The same error shows when the app and the nodes
 run releases with different migrations.
 
 A workflow call waits about 5 seconds for the bridge the SDK starts. While
-a migration is in progress, the call fails with that error even though
-the bridge itself keeps waiting for the migration. The bridge the SDK
+a migration of the main database is in progress, the bridge refuses to start
+and the call fails with that error. The bridge the SDK
 starts keeps no logs, so the error does not say why the bridge did not start
 ([#820](https://github.com/piercefreeman/waymark/issues/820)); to see
 the reason, run `waymark-bridge` by hand with the app's environment.

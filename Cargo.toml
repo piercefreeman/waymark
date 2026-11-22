@@ -70,13 +70,16 @@ waymark-managed-spawner = { path = "crates/lib/managed-spawner" }
 waymark-managed-spawner-supervised = { path = "crates/lib/managed-spawner-supervised" }
 waymark-metrics-bringup = { path = "crates/lib/metrics-bringup" }
 waymark-metrics-util = { path = "crates/lib/metrics-util" }
+waymark-migrations-engine = { path = "crates/lib/migrations-engine" }
 waymark-migrations-engine-assertion = { path = "crates/lib/migrations-engine-assertion" }
 waymark-migrations-engine-migration = { path = "crates/lib/migrations-engine-migration" }
 waymark-migrations-engine-migrator = { path = "crates/lib/migrations-engine-migrator" }
+waymark-migrations-engine-migrator-sqlx-postgres = { path = "crates/lib/migrations-engine-migrator-sqlx-postgres" }
 waymark-migrations-interface = { path = "crates/lib/migrations-interface" }
 waymark-migrations-rust-code = { path = "crates/lib/migrations-rust-code" }
 waymark-migrations-rust-code-core = { path = "crates/lib/migrations-rust-code-core" }
 waymark-migrations-rust-code-macros = { path = "crates/lib/migrations-rust-code-macros" }
+waymark-migrations-source = { path = "crates/lib/migrations-source" }
 waymark-migrations-source-checksums-core = { path = "crates/lib/migrations-source-checksums-core" }
 waymark-migrations-source-checksums-proc-macro-helpers = { path = "crates/lib/migrations-source-checksums-proc-macro-helpers" }
 waymark-migrations-sql-file = { path = "crates/lib/migrations-sql-file" }
