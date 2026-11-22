@@ -4872,6 +4872,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "waymark-migrations-engine-migrator-sqlx-postgres"
+version = "0.1.0"
+dependencies = [
+ "sqlx",
+ "sqlx-core",
+ "thiserror",
+ "tokio",
+ "waymark-migrations-engine-assertion",
+ "waymark-migrations-engine-migration",
+ "waymark-migrations-engine-migrator",
+ "waymark-ordered",
+ "waymark-support-integration",
+ "waymark-support-test",
+]
+
+[[package]]
 name = "waymark-migrations-interface"
 version = "0.1.0"
 dependencies = [
