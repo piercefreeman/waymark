@@ -7,6 +7,8 @@ edition = "2024"
 [dependencies]
 waymark-backend-postgres-migrations = { workspace = true }
 waymark-error-fmt = { workspace = true }
+waymark-migrations-engine = { workspace = true }
+waymark-migrations-interface = { workspace = true }
 waymark-secret-string = { workspace = true }
 
 sqlx = { workspace = true, features = ["postgres"] }

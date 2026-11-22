@@ -4231,8 +4231,18 @@ dependencies = [
 name = "waymark-backend-postgres-migrations"
 version = "0.1.0"
 dependencies = [
+ "nonempty-collections",
  "sqlx",
- "waymark-sqlx-postgres-migrations",
+ "thiserror",
+ "tokio",
+ "waymark-migrations-engine",
+ "waymark-migrations-engine-migration",
+ "waymark-migrations-engine-migrator",
+ "waymark-migrations-engine-migrator-sqlx-postgres",
+ "waymark-migrations-interface",
+ "waymark-migrations-source",
+ "waymark-support-integration",
+ "waymark-support-test",
 ]
 
 [[package]]
@@ -4272,6 +4282,8 @@ dependencies = [
  "waymark-managed-spawner",
  "waymark-managed-spawner-supervised",
  "waymark-metrics-bringup",
+ "waymark-migrations-engine",
+ "waymark-migrations-interface",
  "waymark-nonzero-duration",
  "waymark-observability",
  "waymark-observability-bringup",
@@ -4357,6 +4369,7 @@ dependencies = [
  "waymark-fn-main-lifecycle-ctrl-c",
  "waymark-ids",
  "waymark-managed-spawner-supervised",
+ "waymark-migrations-interface",
  "waymark-observability-bringup",
  "waymark-observability-events-config",
  "waymark-observability-events-payload",
@@ -4597,6 +4610,8 @@ dependencies = [
  "waymark-ids",
  "waymark-managed-spawner-supervised",
  "waymark-metrics-bringup",
+ "waymark-migrations-engine",
+ "waymark-migrations-interface",
  "waymark-observability-bringup",
  "waymark-postgres-bringup",
  "waymark-prometheus-exporter-bringup",
@@ -4867,6 +4882,8 @@ dependencies = [
  "waymark-ids",
  "waymark-managed-spawner",
  "waymark-managed-spawner-supervised",
+ "waymark-migrations-engine",
+ "waymark-migrations-interface",
  "waymark-proto",
  "waymark-secret-string",
  "waymark-support-integration",
@@ -5758,6 +5775,8 @@ dependencies = [
  "waymark-ids",
  "waymark-ir-parser",
  "waymark-managed-process",
+ "waymark-migrations-engine",
+ "waymark-migrations-interface",
  "waymark-nonzero-duration",
  "waymark-observability-config",
  "waymark-observability-store-config",
@@ -5893,6 +5912,8 @@ dependencies = [
  "tokio",
  "waymark-backend-postgres-migrations",
  "waymark-error-fmt",
+ "waymark-migrations-engine",
+ "waymark-migrations-interface",
  "waymark-secret-string",
 ]
 
