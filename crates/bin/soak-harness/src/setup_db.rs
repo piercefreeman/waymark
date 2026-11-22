@@ -47,7 +47,18 @@ pub async fn connect(
 
     crate::common::wait_for_database("the main database", timeout, || async {
         let migrated = waymark_postgres_bringup::migrate(&migrations, None, async |connection| {
-            waymark_backend_postgres_migrations::run(connection).await
+            waymark_migrations_interface::RunMigrations::run(
+                &waymark_backend_postgres_migrations::BackendPostgresMigrations,
+                connection,
+                waymark_migrations_engine::run_flow::Params {
+                    transaction_mode:
+                        waymark_migrations_engine::run_flow::TransactionMode::WholeRun,
+                    run_lock_timeout:
+                        waymark_migrations_engine::run_flow::RunLockTimeout::NoTimeout,
+                },
+            )
+            .await
+            .map(|_outcome| ())
         })
         .await;
 
