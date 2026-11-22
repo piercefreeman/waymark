@@ -25,7 +25,7 @@
 //! - WAYMARK_OBSERVABILITY_POSTGRES_MAX_CONNECTIONS: Connection cap for the observability write pool (default: 4)
 //! - WAYMARK_OBSERVABILITY_POSTGRES_STATEMENT_TIMEOUT_MS: Statement timeout on the observability write pool, `0` for none (default: 30000)
 //! - WAYMARK_OBSERVABILITY_POSTGRES_ACQUIRE_TIMEOUT_MS: How long taking a connection from the observability write pool may wait, `0` refuses to boot (default: 30000)
-//! - WAYMARK_OBSERVABILITY_POSTGRES_MIGRATIONS_STATEMENT_TIMEOUT_MS: how long the startup waits for an observability migration in progress, `0` for no limit (default: 600000)
+//! - WAYMARK_OBSERVABILITY_POSTGRES_MIGRATIONS_STATEMENT_TIMEOUT_MS: statement timeout on the connection the startup checks the observability store's migrations through, `0` for none (default: 600000)
 //! - WAYMARK_OBSERVABILITY_EVENTS_SINK_BUFFERS / WAYMARK_OBSERVABILITY_EVENTS_SINK_MAX_BATCH / WAYMARK_OBSERVABILITY_EVENTS_SINK_MAX_DELAY_MS / WAYMARK_OBSERVABILITY_EVENTS_SINK_FLUSHERS: Observability-events write batching (defaults: 3 / 256 / 1000 / 1)
 //! - WAYMARK_OBSERVABILITY_EVENTS_RETENTION_MS / WAYMARK_OBSERVABILITY_EVENTS_RETENTION_SWEEP_INTERVAL_MS / WAYMARK_OBSERVABILITY_EVENTS_RECORD_SNAPSHOT_PERSISTED: read and validated at boot as on the node, with no effect on the bridge
 //! - WAYMARK_BRIDGE_GRPC_ADDR: gRPC server bind address (default: 127.0.0.1:24117)
