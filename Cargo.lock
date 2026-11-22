@@ -4260,6 +4260,7 @@ dependencies = [
  "sqlx",
  "thiserror",
  "tokio",
+ "waymark-backend-postgres-migration-0027-id-map-tables",
  "waymark-migrations-engine",
  "waymark-migrations-engine-migration",
  "waymark-migrations-engine-migrator",
