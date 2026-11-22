@@ -60,6 +60,21 @@ fn array_has_every_sql_file_of_the_migrations_directory_and_no_other() {
     assert_eq!(array_sql_file_versions, file_versions);
 }
 
+#[test]
+fn array_has_the_rust_code_migrations() {
+    let array_rust_code_versions: Vec<u32> = super::migrations()
+        .iter()
+        .filter_map(|migration| match migration {
+            MigrationSource::SqlFile(_) => None,
+            MigrationSource::RustCode(migration) => {
+                Some(migration.migration_metadata().version.to_raw())
+            }
+        })
+        .collect();
+
+    assert_eq!(array_rust_code_versions, [27]);
+}
+
 #[tokio::test]
 async fn migrations_run_on_an_empty_schema_and_then_check_as_applied() {
     let schema = "backend_postgres_migrations_run_then_check";

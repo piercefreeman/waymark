@@ -5,6 +5,7 @@ publish.workspace = true
 edition = "2024"
 
 [dependencies]
+waymark-backend-postgres-migration-0027-id-map-tables = { workspace = true }
 waymark-migrations-engine = { workspace = true, features = ["interface"] }
 waymark-migrations-engine-migration = { workspace = true }
 waymark-migrations-engine-migrator = { workspace = true }
@@ -23,6 +24,11 @@ waymark-support-test = { workspace = true }
 sha2 = { workspace = true }
 sqlx = { workspace = true, features = ["runtime-tokio"] }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+
+[package.metadata.cargo-shear]
+# Used through `waymark_migrations_source::migrations!`, which takes the
+# crate as a bare identifier.
+ignored = ["waymark-backend-postgres-migration-0027-id-map-tables"]
 
 [lib]
 doctest = false
