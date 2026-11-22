@@ -4838,6 +4838,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "waymark-migrations-engine-migrator"
+version = "0.1.0"
+dependencies = [
+ "waymark-blanket-impl-macros",
+ "waymark-migrations-engine-migration",
+]
+
+[[package]]
 name = "waymark-node-sequence"
 version = "0.1.0"
 
