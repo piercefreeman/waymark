@@ -6,6 +6,12 @@ members = ["crates/lib/*", "crates/bin/*"]
 version = "0.1.0"
 publish = false
 
+# What the identifier of a Rust-code migration's crate begins with, before
+# `<version>-<description>`, for the crates that take it with
+# `crate-prefix.workspace = true`.
+[workspace.metadata.waymark-migration]
+crate-prefix = "waymark-backend-postgres-migration-"
+
 [workspace.dependencies]
 waymark-action-completions-reconciler = { path = "crates/lib/action-completions-reconciler" }
 waymark-action-completions-reconciler-backend = { path = "crates/lib/action-completions-reconciler-backend" }
