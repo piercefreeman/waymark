@@ -3092,7 +3092,6 @@ dependencies = [
  "sqlx-postgres",
  "sqlx-sqlite",
  "syn 2.0.117",
- "thiserror",
  "tokio",
  "url",
 ]
@@ -5195,7 +5194,6 @@ name = "waymark-observability-bringup"
 version = "0.1.0"
 dependencies = [
  "aide",
- "sqlx",
  "thiserror",
  "tokio-util",
  "waymark-api-observability-state-http",
@@ -5204,6 +5202,8 @@ dependencies = [
  "waymark-ids",
  "waymark-lossy-batcher",
  "waymark-managed-spawner",
+ "waymark-migrations-engine",
+ "waymark-migrations-interface",
  "waymark-observability-config",
  "waymark-observability-events-bringup",
  "waymark-observability-events-vm-driver-hooks",
@@ -5211,7 +5211,6 @@ dependencies = [
  "waymark-observability-store-postgres",
  "waymark-observability-store-postgres-migrations",
  "waymark-postgres-bringup",
- "waymark-sqlx-postgres-migrations",
 ]
 
 [[package]]
@@ -5443,6 +5442,8 @@ dependencies = [
  "waymark-essential-metrics-retention-backend",
  "waymark-essential-metrics-sink-backend",
  "waymark-ids",
+ "waymark-migrations-engine",
+ "waymark-migrations-interface",
  "waymark-node-sequence",
  "waymark-nonzero-duration",
  "waymark-observability-events-core",
@@ -5476,8 +5477,18 @@ dependencies = [
 name = "waymark-observability-store-postgres-migrations"
 version = "0.1.0"
 dependencies = [
+ "nonempty-collections",
  "sqlx",
- "waymark-sqlx-postgres-migrations",
+ "thiserror",
+ "tokio",
+ "waymark-migrations-engine",
+ "waymark-migrations-engine-migration",
+ "waymark-migrations-engine-migrator",
+ "waymark-migrations-engine-migrator-sqlx-postgres",
+ "waymark-migrations-interface",
+ "waymark-migrations-source",
+ "waymark-support-integration",
+ "waymark-support-test",
 ]
 
 [[package]]
