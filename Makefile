@@ -90,12 +90,17 @@ rust-lint-verify: rust-lint-base-verify
 # The rustdoc pass excludes waymark-vm-compiler-for-ast-old: rustdoc's auto-trait
 # synthesis for FunctionEmitter<Spec> crashes the compiler (a rustc ICE, still
 # present on 1.100).
+#
+# cargo hack's --no-dev-deps removes the dev-dependencies from every Cargo.toml
+# while it runs, so the manifest of a Rust-code migration no longer matches its
+# crate capture; the clippy pass builds those edited manifests with the
+# mismatch allowed, while every other build checks the capture.
 rust-lint-extended: js-deps
-	cargo hack clippy --feature-powerset --no-dev-deps --lib --workspace --exclude waymark-benchmark --exclude waymark-boot-singleton --exclude waymark-bridge --exclude waymark-executor --exclude waymark-integration-test --exclude waymark-migrate --exclude waymark-smoke --exclude waymark-soak-harness --exclude waymark-vm-cli -- -D warnings
+	WAYMARK_MIGRATIONS_ALLOW_SOURCE_CHECKSUMS_MISMATCH=true cargo hack clippy --feature-powerset --no-dev-deps --lib --workspace --exclude waymark-benchmark --exclude waymark-boot-singleton --exclude waymark-bridge --exclude waymark-executor --exclude waymark-integration-test --exclude waymark-migrate --exclude waymark-smoke --exclude waymark-soak-harness --exclude waymark-vm-cli -- -D warnings
 	RUSTDOCFLAGS="-D warnings --cfg tokio_unstable" cargo doc --workspace --no-deps --all-features --exclude waymark-vm-compiler-for-ast-old
 
 rust-lint-extended-verify: js-deps
-	cargo hack clippy --feature-powerset --no-dev-deps --lib --workspace --exclude waymark-benchmark --exclude waymark-boot-singleton --exclude waymark-bridge --exclude waymark-executor --exclude waymark-integration-test --exclude waymark-migrate --exclude waymark-smoke --exclude waymark-soak-harness --exclude waymark-vm-cli -- -D warnings
+	WAYMARK_MIGRATIONS_ALLOW_SOURCE_CHECKSUMS_MISMATCH=true cargo hack clippy --feature-powerset --no-dev-deps --lib --workspace --exclude waymark-benchmark --exclude waymark-boot-singleton --exclude waymark-bridge --exclude waymark-executor --exclude waymark-integration-test --exclude waymark-migrate --exclude waymark-smoke --exclude waymark-soak-harness --exclude waymark-vm-cli -- -D warnings
 	RUSTDOCFLAGS="-D warnings --cfg tokio_unstable" cargo doc --workspace --no-deps --all-features --exclude waymark-vm-compiler-for-ast-old
 
 # Coverage targets
