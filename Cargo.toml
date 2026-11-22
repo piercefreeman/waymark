@@ -70,6 +70,7 @@ waymark-managed-spawner = { path = "crates/lib/managed-spawner" }
 waymark-managed-spawner-supervised = { path = "crates/lib/managed-spawner-supervised" }
 waymark-metrics-bringup = { path = "crates/lib/metrics-bringup" }
 waymark-metrics-util = { path = "crates/lib/metrics-util" }
+waymark-migrations-engine-migration = { path = "crates/lib/migrations-engine-migration" }
 waymark-node-sequence = { path = "crates/lib/node-sequence" }
 waymark-nonzero-duration = { path = "crates/lib/nonzero-duration" }
 waymark-observability = { path = "crates/lib/observability" }
@@ -96,6 +97,7 @@ waymark-observability-store-postgres = { path = "crates/lib/observability-store-
 waymark-observability-store-postgres-config = { path = "crates/lib/observability-store-postgres-config" }
 waymark-observability-store-postgres-migrations = { path = "crates/lib/observability-store-postgres-migrations" }
 waymark-observability-vm-value-display = { path = "crates/lib/observability-vm-value-display" }
+waymark-ordered = { path = "crates/lib/ordered" }
 waymark-os-shutdown-requests = { path = "crates/lib/os-shutdown-requests" }
 waymark-postgres-bringup = { path = "crates/lib/postgres-bringup" }
 waymark-postgres-config = { path = "crates/lib/postgres-config" }
