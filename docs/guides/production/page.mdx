@@ -109,6 +109,52 @@ no rights beyond reading and writing. The upgrade becomes:
    snapshot.
 4. Start the nodes on the new version, then the app.
 
+### Upgrading from Waymark 0.30 or earlier {{ id: 'upgrading-from-0-30' }}
+
+A database that Waymark 0.30 or earlier migrated keeps its migrations ledger
+in a table a later release does not read. Bring a database of an earlier
+release to Waymark 0.30 first. Then, between steps 2 and 3 above, move the
+ledger over, once per database, with the two SQL files of the Waymark
+repository at the tag of the release you upgrade to: for 0.31.0, [the
+main database's](https://github.com/piercefreeman/waymark/blob/v0.31.0/crates/lib/backend-postgres-migrations/transitions/sqlx_migrations_ledger.sql)
+and [the observability
+store's](https://github.com/piercefreeman/waymark/blob/v0.31.0/crates/lib/observability-store-postgres-migrations/transitions/sqlx_migrations_ledger.sql).
+Run each through its database's migrations URL, as the role the
+migrations run as, which owns the tables, and no other: another role, a
+superuser included, would own the new ledger in its place, the roles the
+nodes and bridges connect as could not read or write it, and every node and
+bridge would fail at boot. When one role does everything, as in the Compose
+example, that role is the one. From a checkout of that tag, with the
+environment you run `waymark-migrate` with:
+
+```bash
+psql "${WAYMARK_MAIN_MIGRATIONS_DATABASE_URL-${WAYMARK_MAIN_DATABASE_URL-${WAYMARK_MIGRATIONS_DATABASE_URL-${WAYMARK_DATABASE_URL?}}}}" \
+  --set ON_ERROR_STOP=1 \
+  --file crates/lib/backend-postgres-migrations/transitions/sqlx_migrations_ledger.sql
+psql "${WAYMARK_OBSERVABILITY_MIGRATIONS_DATABASE_URL-${WAYMARK_OBSERVABILITY_DATABASE_URL-${WAYMARK_MIGRATIONS_DATABASE_URL-${WAYMARK_DATABASE_URL?}}}}" \
+  --set ON_ERROR_STOP=1 \
+  --file crates/lib/observability-store-postgres-migrations/transitions/sqlx_migrations_ledger.sql
+```
+
+The second file is for the observability store, which is in the
+`observability` schema. Each file runs in one transaction, refuses a
+database whose applied migrations are not exactly the ones of Waymark 0.30,
+and changes nothing when it cannot finish. With a migrations role of its
+own, set up as the rows of
+[`WAYMARK_MIGRATIONS_DATABASE_URL`](/guides/configuration#node-advanced) and
+[`WAYMARK_OBSERVABILITY_MIGRATIONS_DATABASE_URL`](/guides/configuration#observability)
+in the configuration guide say, each file creates its new ledger,
+`_waymark_main_migrations` or `_waymark_observability_migrations`, with
+the rights the roles the nodes and bridges connect as have on every table
+the migrations role creates: revoke all but `SELECT` on it afterwards, as
+those rows say too.
+
+Until a database is moved over, nodes and bridges refuse to start, saying
+it does not meet the assertion no SQLx migrations ledger: it has a
+`_sqlx_migrations` table left by the SQLx migrator. `waymark-migrate`
+reports it as `assertion_violated` with that assertion and message, and its
+`check` and `run` exit with `6`.
+
 ## The migrations tool {{ id: 'waymark-migrate' }}
 
 `waymark-migrate` inspects and runs the migrations without starting a node,
@@ -157,7 +203,7 @@ own, unless the report itself cannot be written: then it exits with `1`.
 | `3` | `check` found pending migrations, or a database the migrations engine is not set up in. |
 | `4` | A migration is marked as started and not as finished: for `check`, a run with no transaction around it is applying it or failed it; for `run`, an earlier run did not finish it. |
 | `5` | The applied migrations conflict with the release's migrations. |
-| `6` | `check` and `run` found a database that was migrated by Waymark 0.30 or earlier and not [moved to this release's migrations ledger](#upgrades) yet. |
+| `6` | `check` and `run` found a database that does not meet an assertion of the migrations engine: today, one that Waymark 0.30 or earlier migrated and that was not [moved to this release's migrations ledger](#upgrading-from-0-30) yet. |
 
 ## Share an image {{ id: 'one-image' }}
 
