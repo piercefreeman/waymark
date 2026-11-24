@@ -215,7 +215,7 @@ Postgres, and its reads at a replica with
 `WAYMARK_OBSERVABILITY_READ_DATABASE_URL`; the node's own connection
 count stays the same. Every host that boots the bridge, the SDK's
 included, then carries the same `WAYMARK_OBSERVABILITY_DATABASE_URL`:
-without it the bridge looks for the store in the main database and
+without it the bridge looks for the store at `WAYMARK_DATABASE_URL` and
 refuses to start. Once the nodes run on the new store, drop the old
 `observability` schema from the main database: a bridge still pointed at
 it would find a store at the right migrations, pass its check, and write

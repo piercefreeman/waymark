@@ -51,6 +51,35 @@ fn database_url_comes_from_the_dedicated_variable_before_the_unified_one() {
 }
 
 #[test]
+fn dedicated_migrations_database_url_comes_from_the_migrations_variable_before_the_url_one() {
+    let variables = dedicated_migrations_database_url_variables(
+        "WAYMARK_TEST_MIGRATIONS_DATABASE_URL",
+        "WAYMARK_TEST_DATABASE_URL",
+    );
+
+    let (both, _read) = first_set_among(
+        &variables,
+        &[
+            (
+                "WAYMARK_TEST_MIGRATIONS_DATABASE_URL",
+                "postgres://dedicated-migrations/waymark",
+            ),
+            ("WAYMARK_TEST_DATABASE_URL", "postgres://dedicated/waymark"),
+        ],
+    );
+    let (url_only, _read) = first_set_among(
+        &variables,
+        &[("WAYMARK_TEST_DATABASE_URL", "postgres://dedicated/waymark")],
+    );
+
+    assert_eq!(
+        both.as_deref(),
+        Some("postgres://dedicated-migrations/waymark")
+    );
+    assert_eq!(url_only.as_deref(), Some("postgres://dedicated/waymark"));
+}
+
+#[test]
 fn migrations_database_url_comes_from_the_dedicated_variables_before_the_unified_ones() {
     let variables = migrations_database_url_variables(
         "WAYMARK_TEST_MIGRATIONS_DATABASE_URL",
