@@ -78,7 +78,7 @@ setting applies.
 | `WAYMARK_WORKER_GRPC_ADDR` | gRPC bind for the worker bridge server. | `127.0.0.1:24118` |
 | `WAYMARK_MAIN_POSTGRES_STATEMENT_TIMEOUT_MS` | How long one statement on the main database pool may run. `0` turns the limit off. | `60000` |
 | `WAYMARK_MAIN_POSTGRES_ACQUIRE_TIMEOUT_MS` | How long taking a connection from the main database pool may wait before it fails. `0` refuses to boot. | `30000` |
-| `WAYMARK_MAIN_DATABASE_URL` | DSN for the main database, which keeps the runtime state, when it is not at `WAYMARK_DATABASE_URL`. | `WAYMARK_DATABASE_URL` |
+| `WAYMARK_MAIN_DATABASE_URL` | DSN for the main database, which keeps the runtime state, when it is not at `WAYMARK_DATABASE_URL`. The [observability store](#observability) does not follow this variable: it is at its own URL, or at `WAYMARK_DATABASE_URL`. | `WAYMARK_DATABASE_URL` |
 | `WAYMARK_MAIN_MIGRATIONS_DATABASE_URL` | DSN the main database's migrations run through, on a connection of their own at startup. Its role is set up as `WAYMARK_MIGRATIONS_DATABASE_URL`'s row says for the main database alone, with `WAYMARK_MAIN_DATABASE_URL` in place of `WAYMARK_DATABASE_URL`: the observability store migrates through its own URLs, never this one. | `WAYMARK_MAIN_DATABASE_URL` when set, else `WAYMARK_MIGRATIONS_DATABASE_URL` |
 | `WAYMARK_MIGRATIONS_DATABASE_URL` | DSN the migrations run through, on a connection of their own at startup, for every database that has no migrations URL and no URL of its own. Use it to give the migrations a role that can create and alter the schema, while `WAYMARK_DATABASE_URL` keeps a role that only reads and writes. The migrations role owns what it creates, so before the first boot run `ALTER DEFAULT PRIVILEGES FOR ROLE <migrations role>` to grant the other role `USAGE` on schemas and `SELECT, INSERT, UPDATE, DELETE` on tables; every table the migrations create, the observability store's included while it shares this database, then comes with these rights, now and in later upgrades. After the first boot, revoke all but `SELECT` on the ledger of each database whose migrations run through it (`public._waymark_main_migrations`, `observability._waymark_observability_migrations`), which the bridge only reads. | `WAYMARK_DATABASE_URL` |
 | `WAYMARK_MAIN_POSTGRES_MIGRATIONS_STATEMENT_TIMEOUT_MS` | How long one statement on the main database's migrations connection may run. `0` turns the limit off. | `600000` |
@@ -195,7 +195,7 @@ to the exact version the bridge expects.
 
 For a separate observability store, set `WAYMARK_OBSERVABILITY_DATABASE_URL`
 on every host that starts a bridge. Without it, the bridge looks for the
-store in the main database and refuses to start.
+store at `WAYMARK_DATABASE_URL` and refuses to start.
 
 The bridge validates every `WAYMARK_OBSERVABILITY_EVENTS_*` variable the
 node reads, but only the `SINK_*` settings take effect. Its observability
