@@ -8,7 +8,7 @@
 -- role could read or write it, and every node and bridge would fail at
 -- boot.
 --
---     psql "${WAYMARK_MIGRATIONS_DATABASE_URL:-$WAYMARK_DATABASE_URL}" \
+--     psql "${WAYMARK_MAIN_MIGRATIONS_DATABASE_URL:-${WAYMARK_MAIN_DATABASE_URL:-${WAYMARK_MIGRATIONS_DATABASE_URL:-$WAYMARK_DATABASE_URL}}}" \
 --         --set ON_ERROR_STOP=1 --file sqlx_migrations_ledger.sql
 --
 -- In one transaction it checks that `_sqlx_migrations` has exactly the
