@@ -4831,6 +4831,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "waymark-migrations-engine-assertion"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+ "typle",
+]
+
+[[package]]
 name = "waymark-migrations-engine-migration"
 version = "0.1.0"
 dependencies = [
