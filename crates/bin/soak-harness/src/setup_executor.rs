@@ -55,6 +55,14 @@ pub async fn start_executor(
     let mut cmd = executor_command();
     cmd.current_dir(&repo_root);
     cmd.env("WAYMARK_DATABASE_URL", args.dsn.expose_secret());
+    // The main database's own URLs win over `WAYMARK_DATABASE_URL`: one
+    // inherited from the harness's environment would point the executor at
+    // another database than the one the harness resets and checks. The
+    // shared migrations URL would do the same for both databases, which
+    // the harness migrates through `--dsn` itself.
+    cmd.env_remove("WAYMARK_MAIN_DATABASE_URL");
+    cmd.env_remove("WAYMARK_MAIN_MIGRATIONS_DATABASE_URL");
+    cmd.env_remove("WAYMARK_MIGRATIONS_DATABASE_URL");
     cmd.env("WAYMARK_USER_MODULE", &args.user_module);
     cmd.env("PYTHONPATH", soak_python_path(&repo_root)?);
     cmd.env("WAYMARK_WORKER_COUNT", args.worker_count.to_string());
