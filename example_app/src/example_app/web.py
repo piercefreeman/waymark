@@ -747,10 +747,15 @@ class ResetResponse(BaseModel):
 @app.post("/api/reset", response_model=ResetResponse)
 async def reset_database() -> ResetResponse:
     """Reset workflow-related tables for a clean slate. Development use only."""
-    database_url = os.environ.get("WAYMARK_DATABASE_URL")
+    # The main database's URL, as the Waymark processes resolve it: its own
+    # variable first, then the one every database falls back to.
+    database_url = os.environ.get("WAYMARK_MAIN_DATABASE_URL") or os.environ.get(
+        "WAYMARK_DATABASE_URL"
+    )
     if not database_url:
         return ResetResponse(
-            success=False, message="WAYMARK_DATABASE_URL not configured"
+            success=False,
+            message="neither WAYMARK_MAIN_DATABASE_URL nor WAYMARK_DATABASE_URL is configured",
         )
 
     try:
