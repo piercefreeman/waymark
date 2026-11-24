@@ -214,3 +214,6 @@ impl waymark_migrations_interface::ReadMigrationsStatus for BackendPostgresMigra
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod transition_tests;
