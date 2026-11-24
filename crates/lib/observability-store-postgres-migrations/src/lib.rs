@@ -203,3 +203,6 @@ impl waymark_migrations_interface::ReadMigrationsStatus for ObservabilityStorePo
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod transition_tests;
