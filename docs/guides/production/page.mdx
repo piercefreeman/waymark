@@ -192,7 +192,7 @@ interval among them, is documented in [Configuration](/guides/configuration).
 Budget your Postgres connections per process:
 
 - **Each node** opens up to 25 connections for its main pool
-  (`WAYMARK_DATABASE_MAX_CONNECTIONS`), plus up to 4 + 4 for the
+  (`WAYMARK_MAIN_POSTGRES_MAX_CONNECTIONS`), plus up to 4 + 4 for the
   observability store's write and read pools - 33 in total, since the
   observability store shares the main database by default. At startup it
   also opens one connection for the main migrations and one for the
@@ -201,7 +201,7 @@ Budget your Postgres connections per process:
 - **Each app container, pod or host** (whatever shares one `localhost`)
   that queues workflows runs one singleton bridge, shared by its
   processes, with
-  up to 10 connections (`WAYMARK_DATABASE_MAX_CONNECTIONS`, the same
+  up to 10 connections (`WAYMARK_MAIN_POSTGRES_MAX_CONNECTIONS`, the same
   variable as the node's, with a default of its own), plus up to 4 for
   its own observability write pool - 14 in total. At startup it also
   opens one connection to check the main schema and one to check the
