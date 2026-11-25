@@ -4872,14 +4872,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "waymark-migrations-interface"
-version = "0.1.0"
-dependencies = [
- "nonempty-collections",
- "waymark-blanket-impl-macros",
-]
-
-[[package]]
 name = "waymark-migrations-engine-migrator-sqlx-postgres"
 version = "0.1.0"
 dependencies = [
@@ -4893,6 +4885,23 @@ dependencies = [
  "waymark-ordered",
  "waymark-support-integration",
  "waymark-support-test",
+]
+
+[[package]]
+name = "waymark-migrations-interface"
+version = "0.1.0"
+dependencies = [
+ "nonempty-collections",
+ "waymark-blanket-impl-macros",
+]
+
+[[package]]
+name = "waymark-migrations-source-checksums-core"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "sha2 0.10.9",
+ "thiserror",
 ]
 
 [[package]]
