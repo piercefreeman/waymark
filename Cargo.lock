@@ -4831,6 +4831,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "waymark-migrations-engine"
+version = "0.1.0"
+dependencies = [
+ "mockall",
+ "nonempty-collections",
+ "thiserror",
+ "tokio",
+ "tracing",
+ "waymark-migrations-engine-assertion",
+ "waymark-migrations-engine-migration",
+ "waymark-migrations-engine-migrator",
+]
+
+[[package]]
 name = "waymark-migrations-engine-assertion"
 version = "0.1.0"
 dependencies = [
