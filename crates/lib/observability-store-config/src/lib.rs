@@ -16,14 +16,12 @@ use waymark_secret_string::SecretString;
 
 pub mod check_only;
 pub mod migrate_only;
-pub mod read_only;
 pub mod read_write;
 pub mod read_write_migrate;
 pub mod write_only;
 
 pub use self::check_only::CheckOnly;
 pub use self::migrate_only::MigrateOnly;
-pub use self::read_only::ReadOnly;
 pub use self::read_write::ReadWrite;
 pub use self::read_write_migrate::ReadWriteMigrate;
 pub use self::write_only::WriteOnly;
