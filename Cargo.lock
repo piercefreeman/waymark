@@ -4981,6 +4981,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "waymark-migrations-config"
+version = "0.1.0"
+dependencies = [
+ "envfury",
+ "thiserror",
+ "waymark-migrations-engine",
+]
+
+[[package]]
 name = "waymark-migrations-engine"
 version = "0.1.0"
 dependencies = [
