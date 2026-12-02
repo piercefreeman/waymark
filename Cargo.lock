@@ -4291,6 +4291,7 @@ dependencies = [
  "waymark-observability-setup",
  "waymark-observability-store-config",
  "waymark-observability-store-postgres",
+ "waymark-observability-store-postgres-config",
  "waymark-observability-store-postgres-migrations",
  "waymark-postgres-bringup",
  "waymark-postgres-config",
@@ -5217,6 +5218,7 @@ dependencies = [
  "waymark-observability-events-vm-driver-hooks",
  "waymark-observability-store-config",
  "waymark-observability-store-postgres",
+ "waymark-observability-store-postgres-config",
  "waymark-observability-store-postgres-migrations",
  "waymark-postgres-bringup",
 ]
@@ -5802,6 +5804,7 @@ dependencies = [
  "waymark-observability-config",
  "waymark-observability-store-config",
  "waymark-observability-store-postgres",
+ "waymark-observability-store-postgres-config",
  "waymark-observability-store-postgres-migrations",
  "waymark-os-shutdown-requests",
  "waymark-postgres-bringup",
