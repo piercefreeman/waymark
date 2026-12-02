@@ -1,0 +1,11 @@
+[package]
+name = "waymark-ordered"
+edition = "2024"
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+thiserror = { workspace = true }
+
+[lib]
+doctest = false
