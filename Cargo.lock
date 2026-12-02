@@ -5152,6 +5152,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "waymark-ordered"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "waymark-os-shutdown-requests"
 version = "0.1.0"
 dependencies = [
