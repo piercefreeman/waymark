@@ -15,6 +15,7 @@ waymark-fn-main-common = { workspace = true }
 waymark-ids = { workspace = true }
 waymark-ir-parser = { workspace = true }
 waymark-managed-process = { workspace = true }
+waymark-migrations-config = { workspace = true }
 waymark-migrations-engine = { workspace = true }
 waymark-migrations-interface = { workspace = true }
 waymark-nonzero-duration = { workspace = true }

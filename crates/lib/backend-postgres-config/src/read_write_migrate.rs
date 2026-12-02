@@ -1,5 +1,6 @@
 //! The main database, read, written and migrated.
 
+use waymark_migrations_config::{RunOrCheck, RunOrCheckFromEnvError};
 use waymark_postgres_config::{connection, pool};
 use waymark_secret_string::SecretString;
 
@@ -12,10 +13,13 @@ pub struct ReadWriteMigrate {
     /// The pool the runtime reads and writes through.
     pub read_write: pool::Config,
 
-    /// The connection the migrations run through. Its URL may carry other
-    /// credentials than the read-write pool's, with the rights the
-    /// migrations need.
-    pub migrations: connection::Config,
+    /// What a node does with the migrations at startup, through a
+    /// connection of their own. A run's connection goes to the URL the
+    /// migrations run through, which may carry other credentials than the
+    /// read-write pool's, with the rights the migrations need; a check's
+    /// goes to the read-write pool's URL. Either has the statement timeout
+    /// of the migrations connection.
+    pub migrations: RunOrCheck<waymark_postgres_config::connection::Config>,
 }
 
 /// Error returned by [`ReadWriteMigrate::from_env`].
@@ -25,9 +29,9 @@ pub enum FromEnvError {
     #[error("database url: {0}")]
     DatabaseUrl(#[source] UrlFromEnvError),
 
-    /// The migrations database URL could not be read.
-    #[error("migrations database url: {0}")]
-    MigrationsDatabaseUrl(#[source] UrlFromEnvError),
+    /// What a node does with the migrations could not be read.
+    #[error("migrations: {0}")]
+    Migrations(#[source] RunOrCheckFromEnvError<UrlFromEnvError>),
 
     /// The read-write pool's config could not be read.
     #[error("read-write pool: {0}")]
@@ -35,7 +39,7 @@ pub enum FromEnvError {
 
     /// The migrations connection's config could not be read.
     #[error("migrations connection: {0}")]
-    Migrations(#[source] connection::FromUrlAndEnvError),
+    MigrationsConnection(#[source] connection::FromUrlAndEnvError),
 }
 
 /// Error returned by [`ReadWriteMigrate::from_urls_and_env`].
@@ -54,21 +58,35 @@ impl ReadWriteMigrate {
     /// Create config from environment variables, the read-write pool's
     /// defaulted for `defaults_for`. The database is read and written at
     /// `WAYMARK_MAIN_DATABASE_URL`, or at the unified
-    /// `WAYMARK_DATABASE_URL` when it is not set. Its migrations run
-    /// through the first that is set of
+    /// `WAYMARK_DATABASE_URL` when it is not set.
+    ///
+    /// What a node does with the migrations comes from the main
+    /// database's migrations settings, as `waymark_migrations_config`
+    /// reads them. A run goes through the first that is set of
     /// `WAYMARK_MAIN_MIGRATIONS_DATABASE_URL`, `WAYMARK_MAIN_DATABASE_URL`
     /// and the unified `WAYMARK_MIGRATIONS_DATABASE_URL` and
-    /// `WAYMARK_DATABASE_URL`.
+    /// `WAYMARK_DATABASE_URL`; a check reads none of them beyond the
+    /// database's URL.
     pub fn from_env(defaults_for: DefaultsFor) -> Result<Self, FromEnvError> {
         let url = crate::url_from_env().map_err(FromEnvError::DatabaseUrl)?;
-        let migrations_url =
-            crate::migrations_url_from_env().map_err(FromEnvError::MigrationsDatabaseUrl)?;
+        let migrations = RunOrCheck::from_env(
+            crate::MIGRATIONS_SETTINGS_DATABASE,
+            crate::migrations_url_from_env,
+            || Ok(url.clone()),
+        )
+        .map_err(FromEnvError::Migrations)?;
+
         let read_write = defaults_for
             .read_write_pool_from_url_and_env(url)
             .map_err(FromEnvError::ReadWrite)?;
         let migrations =
-            connection::Config::from_url_and_env::<profiles::Migrations>(migrations_url)
-                .map_err(FromEnvError::Migrations)?;
+            migrations
+                .try_map_connection(
+                    waymark_postgres_config::connection::Config::from_url_and_env::<
+                        profiles::Migrations,
+                    >,
+                )
+                .map_err(FromEnvError::MigrationsConnection)?;
 
         Ok(Self {
             read_write,
@@ -76,19 +94,25 @@ impl ReadWriteMigrate {
         })
     }
 
-    /// Create config for the database read and written at `url` and
-    /// migrated at `migrations_url`, with the rest from environment
-    /// variables, the read-write pool's defaulted for `defaults_for`.
+    /// Create config for the database read and written at `url`, with
+    /// `migrations` and the URL of its connection, and the rest from
+    /// environment variables, the read-write pool's defaulted for
+    /// `defaults_for`.
     pub fn from_urls_and_env(
         defaults_for: DefaultsFor,
         url: SecretString,
-        migrations_url: SecretString,
+        migrations: RunOrCheck<SecretString>,
     ) -> Result<Self, FromUrlsAndEnvError> {
         let read_write = defaults_for
             .read_write_pool_from_url_and_env(url)
             .map_err(FromUrlsAndEnvError::ReadWrite)?;
         let migrations =
-            connection::Config::from_url_and_env::<profiles::Migrations>(migrations_url)
+            migrations
+                .try_map_connection(
+                    waymark_postgres_config::connection::Config::from_url_and_env::<
+                        profiles::Migrations,
+                    >,
+                )
                 .map_err(FromUrlsAndEnvError::Migrations)?;
 
         Ok(Self {

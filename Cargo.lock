@@ -4220,6 +4220,8 @@ name = "waymark-backend-postgres-config"
 version = "0.1.0"
 dependencies = [
  "thiserror",
+ "waymark-migrations-config",
+ "waymark-migrations-engine",
  "waymark-nonzero-duration",
  "waymark-postgres-config",
  "waymark-secret-string",
@@ -4281,6 +4283,7 @@ dependencies = [
  "waymark-managed-spawner",
  "waymark-managed-spawner-supervised",
  "waymark-metrics-bringup",
+ "waymark-migrations-config",
  "waymark-migrations-engine",
  "waymark-migrations-interface",
  "waymark-nonzero-duration",
@@ -4610,7 +4613,7 @@ dependencies = [
  "waymark-ids",
  "waymark-managed-spawner-supervised",
  "waymark-metrics-bringup",
- "waymark-migrations-engine",
+ "waymark-migrations-config",
  "waymark-migrations-interface",
  "waymark-observability-bringup",
  "waymark-postgres-bringup",
@@ -5209,7 +5212,7 @@ dependencies = [
  "waymark-ids",
  "waymark-lossy-batcher",
  "waymark-managed-spawner",
- "waymark-migrations-engine",
+ "waymark-migrations-config",
  "waymark-migrations-interface",
  "waymark-observability-config",
  "waymark-observability-events-bringup",
@@ -5227,6 +5230,7 @@ version = "0.1.0"
 dependencies = [
  "thiserror",
  "waymark-essential-metrics-config",
+ "waymark-migrations-config",
  "waymark-observability-events-config",
  "waymark-observability-store-config",
  "waymark-secret-string",
@@ -5428,6 +5432,8 @@ version = "0.1.0"
 dependencies = [
  "envfury",
  "thiserror",
+ "waymark-migrations-config",
+ "waymark-migrations-engine",
  "waymark-observability-store-postgres-config",
  "waymark-postgres-config",
  "waymark-secret-string",
@@ -5476,6 +5482,8 @@ name = "waymark-observability-store-postgres-config"
 version = "0.1.0"
 dependencies = [
  "thiserror",
+ "waymark-migrations-config",
+ "waymark-migrations-engine",
  "waymark-nonzero-duration",
  "waymark-postgres-config",
  "waymark-secret-string",
@@ -5796,6 +5804,7 @@ dependencies = [
  "waymark-ids",
  "waymark-ir-parser",
  "waymark-managed-process",
+ "waymark-migrations-config",
  "waymark-migrations-engine",
  "waymark-migrations-interface",
  "waymark-nonzero-duration",

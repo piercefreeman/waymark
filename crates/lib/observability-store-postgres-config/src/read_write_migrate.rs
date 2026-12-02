@@ -1,5 +1,6 @@
 //! A Postgres observability store that is written, read and migrated.
 
+use waymark_migrations_config::RunOrCheck;
 use waymark_secret_string::SecretString;
 
 use waymark_postgres_config::{connection, pool};
@@ -17,10 +18,13 @@ pub struct ReadWriteMigrate {
     /// same database as the write pool's, or at a read replica of it.
     pub read: pool::Config,
 
-    /// The connection the migrations run through. Its URL may carry other
-    /// credentials than the write pool's, with the rights the migrations
-    /// need.
-    pub migrations: connection::Config,
+    /// What a node does with the migrations at startup, through a
+    /// connection of their own. A run's connection goes to the URL the
+    /// migrations run through, which may carry other credentials than the
+    /// write pool's, with the rights the migrations need; a check's goes
+    /// to the write pool's URL. Either has the statement timeout of the
+    /// migrations connection.
+    pub migrations: RunOrCheck<waymark_postgres_config::connection::Config>,
 }
 
 /// Error returned when reading a [`ReadWriteMigrate`] from the environment.
@@ -41,19 +45,24 @@ pub enum FromEnvError {
 
 impl ReadWriteMigrate {
     /// Create config from environment variables, for the store written
-    /// at `write_url`, read at `read_url` and migrated at
-    /// `migrations_url`.
+    /// at `write_url` and read at `read_url`, with `migrations` and the URL
+    /// of their connection.
     pub fn from_urls_and_env(
         write_url: SecretString,
         read_url: SecretString,
-        migrations_url: SecretString,
+        migrations: RunOrCheck<SecretString>,
     ) -> Result<Self, FromEnvError> {
         let write = pool::Config::from_url_and_env::<profiles::WritePool>(write_url)
             .map_err(FromEnvError::Write)?;
         let read = pool::Config::from_url_and_env::<profiles::ReadPool>(read_url)
             .map_err(FromEnvError::Read)?;
         let migrations =
-            connection::Config::from_url_and_env::<profiles::Migrations>(migrations_url)
+            migrations
+                .try_map_connection(
+                    waymark_postgres_config::connection::Config::from_url_and_env::<
+                        profiles::Migrations,
+                    >,
+                )
                 .map_err(FromEnvError::Migrations)?;
 
         Ok(Self {
