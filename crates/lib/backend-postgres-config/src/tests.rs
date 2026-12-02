@@ -5,14 +5,29 @@ use super::*;
 // No WAYMARK_MAIN_POSTGRES_* variable is set in the test environment, and
 // the tests take their URLs as arguments.
 
+/// An unmanaged run through `url` that takes the run lock only when it is
+/// free.
+fn run(url: &str) -> waymark_migrations_config::Run<SecretString> {
+    waymark_migrations_config::Run {
+        connection: url.into(),
+        transaction_mode: waymark_migrations_engine::run_flow::TransactionMode::Unmanaged,
+        run_lock_timeout: waymark_migrations_engine::run_flow::RunLockTimeout::Set(
+            std::time::Duration::ZERO,
+        ),
+    }
+}
+
 #[test]
 fn read_write_migrate_takes_both_urls_and_their_own_settings() {
     let config = ReadWriteMigrate::from_urls_and_env(
         DefaultsFor::Executor,
         "postgres://app@primary/waymark".into(),
-        "postgres://owner@primary/waymark".into(),
+        waymark_migrations_config::RunOrCheck::Run(run("postgres://owner@primary/waymark")),
     )
     .expect("the defaults are valid");
+    let waymark_migrations_config::RunOrCheck::Run(migrations) = &config.migrations else {
+        panic!("the migrations run");
+    };
 
     assert_eq!(
         config.read_write.url.expose_secret(),
@@ -31,14 +46,46 @@ fn read_write_migrate_takes_both_urls_and_their_own_settings() {
         Some(std::time::Duration::from_secs(60)),
     );
     assert_eq!(
-        config.migrations.url.expose_secret(),
+        migrations.connection.url.expose_secret(),
         "postgres://owner@primary/waymark"
     );
     assert_eq!(
-        config
-            .migrations
+        migrations
+            .connection
             .statement_timeout
             .map(NonZeroDuration::get),
+        Some(std::time::Duration::from_secs(600)),
+    );
+    assert!(matches!(
+        migrations.transaction_mode,
+        waymark_migrations_engine::run_flow::TransactionMode::Unmanaged
+    ));
+    assert!(matches!(
+        migrations.run_lock_timeout,
+        waymark_migrations_engine::run_flow::RunLockTimeout::Set(timeout) if timeout.is_zero()
+    ));
+}
+
+#[test]
+fn read_write_migrate_checks_through_the_given_url_with_the_migrations_timeout() {
+    let config = ReadWriteMigrate::from_urls_and_env(
+        DefaultsFor::Executor,
+        "postgres://app@primary/waymark".into(),
+        waymark_migrations_config::RunOrCheck::Check(waymark_migrations_config::Check {
+            connection: "postgres://app@primary/waymark".into(),
+        }),
+    )
+    .expect("the defaults are valid");
+    let waymark_migrations_config::RunOrCheck::Check(check) = &config.migrations else {
+        panic!("the migrations are checked");
+    };
+
+    assert_eq!(
+        check.connection.url.expose_secret(),
+        "postgres://app@primary/waymark"
+    );
+    assert_eq!(
+        check.connection.statement_timeout.map(NonZeroDuration::get),
         Some(std::time::Duration::from_secs(600)),
     );
 }
@@ -88,16 +135,21 @@ fn the_bridge_defaults_its_pool_to_ten_connections() {
 
 #[test]
 fn migrate_only_takes_the_migrations_connection_alone() {
-    let config = MigrateOnly::from_url_and_env("postgres://owner@primary/waymark".into())
+    let config = MigrateOnly::from_url_and_env(run("postgres://owner@primary/waymark"))
         .expect("the defaults are valid");
 
     assert_eq!(
-        config.migrations.url.expose_secret(),
+        config.migrations.connection.url.expose_secret(),
         "postgres://owner@primary/waymark"
     );
+    assert!(matches!(
+        config.migrations.transaction_mode,
+        waymark_migrations_engine::run_flow::TransactionMode::Unmanaged
+    ));
     assert_eq!(
         config
             .migrations
+            .connection
             .statement_timeout
             .map(NonZeroDuration::get),
         Some(std::time::Duration::from_secs(600)),

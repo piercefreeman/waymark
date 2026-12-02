@@ -171,21 +171,38 @@ async fn main()
         // The migrations first, through a connection of their own: it may
         // carry other credentials than the pool's, and the pool's statement
         // timeout is sized for the runtime's statements, not for migrations.
-        waymark_postgres_bringup::migrate(&config.database.migrations, None, async |connection| {
-            waymark_migrations_interface::RunMigrations::run(
-                &waymark_backend_postgres_migrations::BackendPostgresMigrations,
-                connection,
-                waymark_migrations_engine::run_flow::Params {
-                    transaction_mode:
-                        waymark_migrations_engine::run_flow::TransactionMode::WholeRun,
-                    run_lock_timeout:
-                        waymark_migrations_engine::run_flow::RunLockTimeout::NoTimeout,
-                },
-            )
-            .await
-            .map(|_outcome| ())
-        })
-        .await?;
+        // A node that does not run them checks them instead, as a bridge
+        // does, and refuses to start on a database migrated to other
+        // migrations than this build's.
+        match &config.database.migrations {
+            waymark_migrations_config::RunOrCheck::Run(run) => {
+                waymark_postgres_bringup::migrate(&run.connection, None, async |connection| {
+                    waymark_migrations_interface::RunMigrations::run(
+                        &waymark_backend_postgres_migrations::BackendPostgresMigrations,
+                        connection,
+                        run.params(),
+                    )
+                    .await
+                    .map(|_outcome| ())
+                })
+                .await?;
+            }
+            waymark_migrations_config::RunOrCheck::Check(check) => {
+                waymark_postgres_bringup::check_migrations(
+                    &check.connection,
+                    None,
+                    async |connection| {
+                        waymark_migrations_interface::CheckMigrations::check(
+                            &waymark_backend_postgres_migrations::BackendPostgresMigrations,
+                            connection,
+                            (),
+                        )
+                        .await
+                    },
+                )
+                .await?;
+            }
+        }
         checkpoint()?;
         let pool = waymark_postgres_bringup::pool(waymark_postgres_bringup::Params {
             config: &config.database.read_write,

@@ -11,7 +11,7 @@ waymark-essential-metrics-sampler = { workspace = true }
 waymark-ids = { workspace = true }
 waymark-lossy-batcher = { workspace = true }
 waymark-managed-spawner = { workspace = true }
-waymark-migrations-engine = { workspace = true }
+waymark-migrations-config = { workspace = true }
 waymark-migrations-interface = { workspace = true }
 waymark-observability-config = { workspace = true }
 waymark-observability-events-bringup = { workspace = true }
