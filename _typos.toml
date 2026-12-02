@@ -16,4 +16,6 @@ extend-exclude = [
   "**/node_modules/**",
   # Proto generated Rust code
   "crates/lib/proto/src/*.rs",
+  # Generated crate captures of the Rust-code migrations: package names
+  "**/migrations-engine-crate-capture.json",
 ]

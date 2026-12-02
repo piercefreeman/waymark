@@ -5056,6 +5056,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "waymark-migrations-rust-code-fixture-migration-1-fixture"
+version = "0.1.0"
+dependencies = [
+ "waymark-migrations-engine-migration",
+ "waymark-migrations-rust-code",
+]
+
+[[package]]
 name = "waymark-migrations-rust-code-macros"
 version = "0.1.0"
 dependencies = [
