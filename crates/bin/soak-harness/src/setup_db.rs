@@ -34,7 +34,7 @@ pub async fn boot_postgres() -> Result<(), color_eyre::eyre::Report> {
 /// included, runs its statements under `statement_timeout`.
 ///
 /// The database is migrated through a connection of its own, the way the
-/// executor migrates it.
+/// executor migrates it, with the main database's migrations settings.
 pub async fn connect(
     dsn: &SecretStr,
     statement_timeout: NonZeroDuration,
@@ -45,17 +45,27 @@ pub async fn connect(
         statement_timeout: Some(statement_timeout),
     };
 
+    let run_or_check = waymark_migrations_config::RunOrCheck::from_env(
+        "MAIN",
+        || Ok::<(), core::convert::Infallible>(()),
+        || Ok(()),
+    )
+    .wrap_err("read the main database's migrations settings")?;
+    // The harness sets the database up for the executor it starts: a
+    // database whose migrations a node only checks would never be migrated.
+    let waymark_migrations_config::RunOrCheck::Run(run) = run_or_check else {
+        bail!(
+            "the harness migrates the main database: WAYMARK_MAIN_MIGRATIONS_AUTO_RUN and \
+             WAYMARK_MIGRATIONS_AUTO_RUN must not be `false`"
+        );
+    };
+
     crate::common::wait_for_database("the main database", timeout, || async {
         let migrated = waymark_postgres_bringup::migrate(&migrations, None, async |connection| {
             waymark_migrations_interface::RunMigrations::run(
                 &waymark_backend_postgres_migrations::BackendPostgresMigrations,
                 connection,
-                waymark_migrations_engine::run_flow::Params {
-                    transaction_mode:
-                        waymark_migrations_engine::run_flow::TransactionMode::WholeRun,
-                    run_lock_timeout:
-                        waymark_migrations_engine::run_flow::RunLockTimeout::NoTimeout,
-                },
+                run.params(),
             )
             .await
             .map(|_outcome| ())

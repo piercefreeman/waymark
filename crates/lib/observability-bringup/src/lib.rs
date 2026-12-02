@@ -25,6 +25,16 @@ pub enum StartError {
         >,
     ),
 
+    /// The store's schema is not there, or not migrated exactly to this
+    /// build's migrations, on a node that does not run the migrations.
+    #[error("checking the observability migrations: {0}")]
+    MigrationsCheck(
+        #[source]
+        waymark_postgres_bringup::CheckMigrationsError<
+            waymark_observability_store_postgres_migrations::CheckError,
+        >,
+    ),
+
     /// The observability write pool could not be brought up.
     #[error("bringing up the observability write pool: {0}")]
     WritePool(#[source] waymark_postgres_bringup::PoolError),
@@ -34,8 +44,9 @@ pub enum StartError {
     ReadPool(#[source] waymark_postgres_bringup::PoolError),
 }
 
-/// Bring up the observability store — migrated through a connection of
-/// its own, then a write pool and a read pool — and every observability
+/// Bring up the observability store — migrated, or its migrations
+/// checked, through a connection of its own, then a write pool and a read
+/// pool — and every observability
 /// subsystem's pipeline over the
 /// write side, as tasks of `spawner` ending on `shutdown_token` — the
 /// lossy batchers on their last handle or on `force_shutdown_token`;
@@ -67,31 +78,50 @@ where
     let waymark_observability_store_config::ReadWriteMigrate::Postgres(postgres_config) =
         &config.db;
 
-    // The migrations first, on a connection of their own: it alone creates
-    // the schema, and its statement timeout and credentials are the
-    // migrations', not the writes'. The pools then require the schema and
-    // never create it: the write pool's credentials need no rights beyond
-    // the writes, and the read pool may point at a replica, where nothing
-    // can be created, and which only sees the schema once the primary has
-    // it and it has caught up.
-    waymark_postgres_bringup::migrate(
-        &postgres_config.migrations,
-        Some(SCHEMA.into()),
-        async |connection| {
-            waymark_migrations_interface::RunMigrations::run(
-                &waymark_observability_store_postgres_migrations::ObservabilityStorePostgresMigrations,
-                connection,
-                waymark_migrations_engine::run_flow::Params {
-                    transaction_mode: waymark_migrations_engine::run_flow::TransactionMode::WholeRun,
-                    run_lock_timeout: waymark_migrations_engine::run_flow::RunLockTimeout::NoTimeout,
+    // The migrations first, on a connection of their own: a run alone
+    // creates the schema, and its statement timeout and credentials are
+    // the migrations', not the writes'. The pools then require the schema
+    // and never create it: the write pool's credentials need no rights
+    // beyond the writes, and the read pool may point at a replica, where
+    // nothing can be created, and which only sees the schema once the
+    // primary has it and it has caught up. A node that does not run the
+    // migrations checks them instead, as a bridge does: a store migrated
+    // to other migrations than this build's fails the bringup.
+    match &postgres_config.migrations {
+        waymark_migrations_config::RunOrCheck::Run(run) => {
+            waymark_postgres_bringup::migrate(
+                &run.connection,
+                Some(SCHEMA.into()),
+                async |connection| {
+                    waymark_migrations_interface::RunMigrations::run(
+                        &waymark_observability_store_postgres_migrations::ObservabilityStorePostgresMigrations,
+                        connection,
+                        run.params(),
+                    )
+                    .await
+                    .map(|_outcome| ())
                 },
             )
             .await
-            .map(|_outcome| ())
-        },
-    )
-    .await
-    .map_err(StartError::Migrate)?;
+            .map_err(StartError::Migrate)?;
+        }
+        waymark_migrations_config::RunOrCheck::Check(check) => {
+            waymark_postgres_bringup::check_migrations(
+                &check.connection,
+                Some(SCHEMA.into()),
+                async |connection| {
+                    waymark_migrations_interface::CheckMigrations::check(
+                        &waymark_observability_store_postgres_migrations::ObservabilityStorePostgresMigrations,
+                        connection,
+                        (),
+                    )
+                    .await
+                },
+            )
+            .await
+            .map_err(StartError::MigrationsCheck)?;
+        }
+    }
 
     // The store's pools are its own, never the main database's: a slow
     // observability statement waits only on its own pool's budget, and a
