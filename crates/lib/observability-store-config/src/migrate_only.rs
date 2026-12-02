@@ -1,5 +1,6 @@
 //! An observability store that is only migrated.
 
+use waymark_migrations_config::Run;
 use waymark_secret_string::SecretString;
 
 use crate::{Backend, UrlFromEnvError, backend, scheme};
@@ -18,6 +19,10 @@ pub enum FromEnvError {
     #[error("migrations database url: {0}")]
     MigrationsDatabaseUrl(#[source] UrlFromEnvError),
 
+    /// The migrations settings could not be read.
+    #[error("migrations settings: {0}")]
+    MigrationsSettings(#[source] waymark_migrations_config::FromEnvError),
+
     /// No supported backend uses the migrations database URL's scheme.
     #[error("unsupported observability migrations database scheme {scheme:?}")]
     UnsupportedScheme {
@@ -35,24 +40,29 @@ impl MigrateOnly {
     /// through the first that is set of
     /// `WAYMARK_OBSERVABILITY_MIGRATIONS_DATABASE_URL`,
     /// `WAYMARK_OBSERVABILITY_DATABASE_URL` and the unified
-    /// `WAYMARK_MIGRATIONS_DATABASE_URL` and `WAYMARK_DATABASE_URL`.
+    /// `WAYMARK_MIGRATIONS_DATABASE_URL` and `WAYMARK_DATABASE_URL`, with
+    /// the store's run settings, as `waymark_migrations_config` reads
+    /// them; the auto-run setting is not read.
     pub fn from_env() -> Result<Self, FromEnvError> {
         let migrations_url =
             crate::migrations_url_from_env().map_err(FromEnvError::MigrationsDatabaseUrl)?;
+        let migrations = Run::from_env(crate::MIGRATIONS_SETTINGS_DATABASE, migrations_url)
+            .map_err(FromEnvError::MigrationsSettings)?;
 
-        Self::from_url_and_env(migrations_url)
+        Self::from_url_and_env(migrations)
     }
 
-    /// Dispatch the URL the store is migrated through to its backend by
-    /// scheme, reading the backend's own variables from the environment.
-    pub fn from_url_and_env(migrations_url: SecretString) -> Result<Self, FromEnvError> {
-        let scheme = scheme(&migrations_url);
+    /// Dispatch `migrations` to the store's backend by the scheme of the
+    /// URL of their connection, reading the backend's own variables from
+    /// the environment.
+    pub fn from_url_and_env(migrations: Run<SecretString>) -> Result<Self, FromEnvError> {
+        let scheme = scheme(&migrations.connection);
 
         match backend(&scheme) {
             Some(Backend::Postgres) => {
                 let config =
                     waymark_observability_store_postgres_config::MigrateOnly::from_url_and_env(
-                        migrations_url,
+                        migrations,
                     )
                     .map_err(FromEnvError::Postgres)?;
                 Ok(Self::Postgres(config))

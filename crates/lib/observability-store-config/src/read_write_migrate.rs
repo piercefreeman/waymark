@@ -1,5 +1,6 @@
 //! An observability store that is written, read and migrated.
 
+use waymark_migrations_config::{RunOrCheck, RunOrCheckFromEnvError};
 use waymark_secret_string::SecretString;
 
 use waymark_postgres_config::database_url;
@@ -25,9 +26,10 @@ pub enum FromEnvError {
     #[error("read database url: {0}")]
     ReadDatabaseUrl(#[source] ReadUrlFromEnvError),
 
-    /// The migrations database URL could not be read.
-    #[error("migrations database url: {0}")]
-    MigrationsDatabaseUrl(#[source] UrlFromEnvError),
+    /// What a node does with the migrations could not be read: their
+    /// settings, or the URL they run through.
+    #[error("migrations: {0}")]
+    Migrations(#[source] RunOrCheckFromEnvError<UrlFromEnvError>),
 
     /// No supported backend uses the database URL's scheme.
     #[error("unsupported observability database scheme {scheme:?}")]
@@ -72,18 +74,26 @@ impl ReadWriteMigrate {
     /// `WAYMARK_DATABASE_URL` is used when
     /// `WAYMARK_OBSERVABILITY_DATABASE_URL` is not set, and the store's URL
     /// in turn when `WAYMARK_OBSERVABILITY_READ_DATABASE_URL` is not set.
-    /// The migrations go through the first that is set of
+    ///
+    /// What a node does with the migrations comes from the store's
+    /// migrations settings, as `waymark_migrations_config` reads them. A
+    /// run goes through the first that is set of
     /// `WAYMARK_OBSERVABILITY_MIGRATIONS_DATABASE_URL`,
     /// `WAYMARK_OBSERVABILITY_DATABASE_URL` and the unified
-    /// `WAYMARK_MIGRATIONS_DATABASE_URL` and `WAYMARK_DATABASE_URL`.
+    /// `WAYMARK_MIGRATIONS_DATABASE_URL` and `WAYMARK_DATABASE_URL`; a check
+    /// goes through the store's URL and reads no migrations URL.
     pub fn from_env() -> Result<Self, FromEnvError> {
         let url = crate::url_from_env().map_err(FromEnvError::DatabaseUrl)?;
         let read_url =
             crate::read_url_from_env_with_default(&url).map_err(FromEnvError::ReadDatabaseUrl)?;
-        let migrations_url =
-            crate::migrations_url_from_env().map_err(FromEnvError::MigrationsDatabaseUrl)?;
+        let migrations = RunOrCheck::from_env(
+            crate::MIGRATIONS_SETTINGS_DATABASE,
+            crate::migrations_url_from_env,
+            || Ok(url.clone()),
+        )
+        .map_err(FromEnvError::Migrations)?;
 
-        Self::from_urls_and_env(url, read_url, migrations_url)
+        Self::from_urls_and_env(url, read_url, migrations)
     }
 
     /// Create config from environment variables, for a caller that was
@@ -101,27 +111,37 @@ impl ReadWriteMigrate {
                 .map_err(FromEnvError::DatabaseUrl)?;
         let read_url =
             crate::read_url_from_env_with_default(&url).map_err(FromEnvError::ReadDatabaseUrl)?;
-        let migrations_url = database_url::migrations_from_env_or_unified(
-            crate::MIGRATIONS_DATABASE_URL_VARIABLE,
-            crate::DATABASE_URL_VARIABLE,
-            unified_migrations_database_url,
+        let migrations = RunOrCheck::from_env(
+            crate::MIGRATIONS_SETTINGS_DATABASE,
+            || {
+                database_url::migrations_from_env_or_unified(
+                    crate::MIGRATIONS_DATABASE_URL_VARIABLE,
+                    crate::DATABASE_URL_VARIABLE,
+                    unified_migrations_database_url,
+                )
+            },
+            || Ok(url.clone()),
         )
-        .map_err(FromEnvError::MigrationsDatabaseUrl)?;
+        .map_err(FromEnvError::Migrations)?;
 
-        Self::from_urls_and_env(url, read_url, migrations_url)
+        Self::from_urls_and_env(url, read_url, migrations)
     }
 
-    /// Dispatch a database URL to its backend by scheme, with the URLs
-    /// the backend reads and migrates through, reading the backend's own
-    /// variables from the environment.
+    /// Dispatch a database URL to its backend by scheme, with the URL the
+    /// backend is read through, and `migrations` with the URL of their
+    /// connection, reading the backend's own variables from the
+    /// environment.
     pub fn from_urls_and_env(
         url: SecretString,
         read_url: SecretString,
-        migrations_url: SecretString,
+        migrations: RunOrCheck<SecretString>,
     ) -> Result<Self, FromEnvError> {
         let write_scheme = scheme(&url);
         let read_scheme = scheme(&read_url);
-        let migrations_scheme = scheme(&migrations_url);
+        let migrations_scheme = scheme(match &migrations {
+            RunOrCheck::Run(run) => &run.connection,
+            RunOrCheck::Check(check) => &check.connection,
+        });
 
         let Some(write_backend) = backend(&write_scheme) else {
             return Err(FromEnvError::UnsupportedScheme {
@@ -139,7 +159,7 @@ impl ReadWriteMigrate {
                     waymark_observability_store_postgres_config::ReadWriteMigrate::from_urls_and_env(
                         url,
                         read_url,
-                        migrations_url,
+                        migrations,
                     )
                     .map_err(FromEnvError::Postgres)?;
                 Ok(Self::Postgres(config))
