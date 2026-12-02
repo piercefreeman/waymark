@@ -63,23 +63,21 @@ impl ObservabilityConfig {
         Self::from_db_and_env(db)
     }
 
-    /// Create config for the store written at `url`, read at `read_url`
-    /// and migrated at `migrations_url`, with the rest from environment
-    /// variables.
+    /// Create config for the store written at `url` and read at
+    /// `read_url`, with `migrations` and the URL of their connection, and
+    /// the rest from environment variables.
     ///
     /// `WAYMARK_OBSERVABILITY_DATABASE_URL`,
-    /// `WAYMARK_OBSERVABILITY_READ_DATABASE_URL` and
-    /// `WAYMARK_OBSERVABILITY_MIGRATIONS_DATABASE_URL` are not read: the
-    /// URLs given stand in for them.
+    /// `WAYMARK_OBSERVABILITY_READ_DATABASE_URL`,
+    /// `WAYMARK_OBSERVABILITY_MIGRATIONS_DATABASE_URL` and the store's
+    /// migrations settings are not read: what is given stands in for them.
     pub fn from_urls_and_env(
         url: SecretString,
         read_url: SecretString,
-        migrations_url: SecretString,
+        migrations: waymark_migrations_config::RunOrCheck<SecretString>,
     ) -> Result<Self, FromEnvError> {
         let db = waymark_observability_store_config::ReadWriteMigrate::from_urls_and_env(
-            url,
-            read_url,
-            migrations_url,
+            url, read_url, migrations,
         )
         .map_err(FromEnvError::Db)?;
         Self::from_db_and_env(db)
