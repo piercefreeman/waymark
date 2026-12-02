@@ -7,8 +7,7 @@ use std::sync::Arc;
 use color_eyre::eyre::WrapErr as _;
 use waymark_secret_string::SecretStr;
 
-/// The observability schema: the one this benchmark resets.
-const SCHEMA: &str = "observability";
+use waymark_observability_store_postgres_config::SCHEMA;
 
 /// The observability subsystem of one benchmark run.
 pub struct Observability {

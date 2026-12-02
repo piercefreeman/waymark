@@ -3,9 +3,7 @@ use std::time::Duration;
 use color_eyre::eyre::WrapErr as _;
 use waymark_secret_string::SecretString;
 
-/// The schema the executor's observability bringup provisions its store
-/// in. Hardcoded for now — mirrors `waymark-observability-bringup`.
-const OBSERVABILITY_SCHEMA: &str = "observability";
+use waymark_observability_store_postgres_config::SCHEMA as OBSERVABILITY_SCHEMA;
 
 /// Connect the observability store the executor writes to, migrated,
 /// waiting up to `timeout` for its database to accept connections.

@@ -7,9 +7,7 @@ use std::sync::Arc;
 
 use waymark_observability_config::ObservabilityConfig;
 
-/// The observability schema: one schema for every observability
-/// subsystem's tables.
-const SCHEMA: &str = "observability";
+use waymark_observability_store_postgres_config::SCHEMA;
 
 /// The node's event emitter, over the store's payload.
 pub type Emitter =
