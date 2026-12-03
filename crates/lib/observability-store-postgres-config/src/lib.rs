@@ -11,6 +11,7 @@
 //! `WAYMARK_OBSERVABILITY_POSTGRES_READ_*`, never the main database's
 //! `WAYMARK_DATABASE_*`.
 
+pub mod check_migrations_only;
 pub mod migrate_only;
 mod profiles;
 pub mod read_only;
@@ -22,6 +23,7 @@ pub mod write_only;
 /// its database is.
 pub const SCHEMA: &str = "observability";
 
+pub use self::check_migrations_only::CheckMigrationsOnly;
 pub use self::migrate_only::MigrateOnly;
 pub use self::read_only::ReadOnly;
 pub use self::read_write::ReadWrite;
