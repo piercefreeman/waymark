@@ -10,12 +10,14 @@
 
 use waymark_secret_string::SecretString;
 
+pub mod check_migrations_only;
 mod defaults_for;
 pub mod migrate_only;
 mod profiles;
 pub mod read_write_migrate;
 pub mod read_write_only;
 
+pub use self::check_migrations_only::CheckMigrationsOnly;
 pub use self::defaults_for::DefaultsFor;
 pub use self::migrate_only::MigrateOnly;
 pub use self::read_write_migrate::ReadWriteMigrate;

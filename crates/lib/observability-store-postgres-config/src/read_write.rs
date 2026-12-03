@@ -49,9 +49,9 @@ impl ReadWrite {
             .map_err(FromEnvError::Write)?;
         let read = pool::Config::from_url_and_env::<profiles::ReadPool>(read_url)
             .map_err(FromEnvError::Read)?;
-        let migrations_check =
-            connection::Config::from_url_and_env::<profiles::Migrations>(write_url)
-                .map_err(FromEnvError::MigrationsCheck)?;
+        let migrations_check = crate::CheckMigrationsOnly::from_url_and_env(write_url)
+            .map_err(FromEnvError::MigrationsCheck)?
+            .migrations_check;
 
         Ok(Self {
             write,
