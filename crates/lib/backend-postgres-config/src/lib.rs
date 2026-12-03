@@ -11,12 +11,14 @@
 use waymark_postgres_config::database_url;
 use waymark_secret_string::SecretString;
 
+pub mod check_only;
 mod defaults_for;
 pub mod migrate_only;
 mod profiles;
 pub mod read_write_migrate;
 pub mod read_write_only;
 
+pub use self::check_only::CheckOnly;
 pub use self::defaults_for::DefaultsFor;
 pub use self::migrate_only::MigrateOnly;
 pub use self::read_write_migrate::ReadWriteMigrate;

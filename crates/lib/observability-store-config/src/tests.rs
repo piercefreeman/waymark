@@ -112,6 +112,16 @@ fn write_only_refuses_an_unknown_scheme() {
 }
 
 #[test]
+fn check_only_refuses_an_unknown_scheme() {
+    let error = CheckOnly::from_url_and_env("mysql://localhost/waymark".into())
+        .expect_err("mysql must not be dispatched");
+    assert!(matches!(
+        error,
+        check_only::FromEnvError::UnsupportedScheme { scheme } if scheme == "mysql"
+    ));
+}
+
+#[test]
 fn read_only_refuses_an_unknown_scheme() {
     let error = ReadOnly::from_url_and_env("mysql://replica/waymark".into())
         .expect_err("mysql must not be dispatched");
