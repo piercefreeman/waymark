@@ -20,12 +20,12 @@
 //! - WAYMARK_DATABASE_MAX_CONNECTIONS: connection cap for the database pool (default: 10)
 //! - WAYMARK_DATABASE_STATEMENT_TIMEOUT_MS: statement timeout on the database pool, `0` for none (default: 60000)
 //! - WAYMARK_DATABASE_ACQUIRE_TIMEOUT_MS: how long taking a connection from the database pool may wait, `0` refuses to boot (default: 30000)
-//! - WAYMARK_MIGRATIONS_STATEMENT_TIMEOUT_MS: how long the startup waits for a migration in progress, `0` for no limit (default: 600000)
+//! - WAYMARK_MIGRATIONS_STATEMENT_TIMEOUT_MS: statement timeout on the connection the startup checks the database's migrations through, `0` for none (default: 600000)
 //! - WAYMARK_OBSERVABILITY_DATABASE_URL: DSN for the observability store (default: WAYMARK_DATABASE_URL)
 //! - WAYMARK_OBSERVABILITY_POSTGRES_MAX_CONNECTIONS: Connection cap for the observability write pool (default: 4)
 //! - WAYMARK_OBSERVABILITY_POSTGRES_STATEMENT_TIMEOUT_MS: Statement timeout on the observability write pool, `0` for none (default: 30000)
 //! - WAYMARK_OBSERVABILITY_POSTGRES_ACQUIRE_TIMEOUT_MS: How long taking a connection from the observability write pool may wait, `0` refuses to boot (default: 30000)
-//! - WAYMARK_OBSERVABILITY_POSTGRES_MIGRATIONS_STATEMENT_TIMEOUT_MS: how long the startup waits for an observability migration in progress, `0` for no limit (default: 600000)
+//! - WAYMARK_OBSERVABILITY_POSTGRES_MIGRATIONS_STATEMENT_TIMEOUT_MS: statement timeout on the connection the startup checks the observability store's migrations through, `0` for none (default: 600000)
 //! - WAYMARK_OBSERVABILITY_EVENTS_SINK_BUFFERS / WAYMARK_OBSERVABILITY_EVENTS_SINK_MAX_BATCH / WAYMARK_OBSERVABILITY_EVENTS_SINK_MAX_DELAY_MS / WAYMARK_OBSERVABILITY_EVENTS_SINK_FLUSHERS: Observability-events write batching (defaults: 3 / 256 / 1000 / 1)
 //! - WAYMARK_OBSERVABILITY_EVENTS_RETENTION_MS / WAYMARK_OBSERVABILITY_EVENTS_RETENTION_SWEEP_INTERVAL_MS / WAYMARK_OBSERVABILITY_EVENTS_RECORD_SNAPSHOT_PERSISTED: read and validated at boot as on the node, with no effect on the bridge
 //! - WAYMARK_BRIDGE_GRPC_ADDR: gRPC server bind address (default: 127.0.0.1:24117)
@@ -130,12 +130,20 @@ async fn main()
         let store = match databases {
             None => None,
             Some((database, observability_store, observability_events)) => {
-                // The check waits for a migration in progress, which the
-                // pool's statement timeout would cut short.
+                // The bridge migrates nothing: it checks, through a
+                // read-only connection of its own, that the database is
+                // migrated exactly to this build's migrations.
                 waymark_postgres_bringup::check_migrations(
                     &database.migrations_check,
                     None,
-                    async |connection| waymark_backend_postgres_migrations::check(connection).await,
+                    async |connection| {
+                        waymark_migrations_interface::CheckMigrations::check(
+                            &waymark_backend_postgres_migrations::BackendPostgresMigrations,
+                            connection,
+                            (),
+                        )
+                        .await
+                    },
                 )
                 .await?;
                 checkpoint()?;

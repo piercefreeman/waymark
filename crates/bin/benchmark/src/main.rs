@@ -39,7 +39,7 @@ enum RebuildSchemaError {
 
     /// The migrations failed.
     #[error("applying the migrations: {0}")]
-    Migrate(#[source] sqlx::migrate::MigrateError),
+    Migrate(#[source] waymark_backend_postgres_migrations::RunError),
 }
 
 /// Run the benchmark: its stats, and — with observability — the events
@@ -79,9 +79,19 @@ async fn run_benchmark(
             waymark_backend_postgres::reset::drop_schema(connection)
                 .await
                 .map_err(RebuildSchemaError::Drop)?;
-            waymark_backend_postgres_migrations::run(connection)
-                .await
-                .map_err(RebuildSchemaError::Migrate)
+            waymark_migrations_interface::RunMigrations::run(
+                &waymark_backend_postgres_migrations::BackendPostgresMigrations,
+                connection,
+                waymark_migrations_engine::run_flow::Params {
+                    transaction_mode:
+                        waymark_migrations_engine::run_flow::TransactionMode::WholeRun,
+                    run_lock_timeout:
+                        waymark_migrations_engine::run_flow::RunLockTimeout::NoTimeout,
+                },
+            )
+            .await
+            .map(|_outcome| ())
+            .map_err(RebuildSchemaError::Migrate)
         },
     )
     .await
