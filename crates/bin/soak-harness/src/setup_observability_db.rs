@@ -11,16 +11,17 @@ const OBSERVABILITY_SCHEMA: &str = "observability";
 /// waiting up to `timeout` for its database to accept connections.
 ///
 /// The database is resolved the way the executor resolves it — from the
-/// environment, with `dsn` as the default — so the harness resets and
-/// reads the store the executor writes to. The store is migrated the way
-/// the executor migrates it: through the migrations connection, which
-/// creates the schema; the returned store's pool only requires it.
+/// store's own variables, with `dsn` as the unified URL the executor is
+/// started with — so the harness resets and reads the store the executor
+/// writes to. The store is migrated the way the executor migrates it:
+/// through the migrations connection, which creates the schema; the
+/// returned store's pool only requires it.
 pub async fn connect(
     dsn: &SecretString,
     timeout: Duration,
 ) -> Result<waymark_observability_store_postgres::Store, color_eyre::eyre::Report> {
     let config =
-        waymark_observability_config::ObservabilityConfig::from_env_urls_with_default(dsn, dsn)
+        waymark_observability_config::ObservabilityConfig::from_env_with_unified_urls(dsn, dsn)
             .wrap_err("read the observability config")?;
     let waymark_observability_store_config::ReadWriteMigrate::Postgres(postgres_config) = config.db;
 
