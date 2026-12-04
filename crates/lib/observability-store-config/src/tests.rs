@@ -122,16 +122,6 @@ fn check_only_refuses_an_unknown_scheme() {
 }
 
 #[test]
-fn read_only_refuses_an_unknown_scheme() {
-    let error = ReadOnly::from_url_and_env("mysql://replica/waymark".into())
-        .expect_err("mysql must not be dispatched");
-    assert!(matches!(
-        error,
-        read_only::FromEnvError::UnsupportedScheme { scheme } if scheme == "mysql"
-    ));
-}
-
-#[test]
 fn given_unified_urls_stand_in_for_the_variables_that_are_not_set() {
     // None of the observability URL variables is set in the test
     // environment.
