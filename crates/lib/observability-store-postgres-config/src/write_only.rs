@@ -35,9 +35,9 @@ impl WriteOnly {
     pub fn from_url_and_env(write_url: SecretString) -> Result<Self, FromUrlAndEnvError> {
         let write = pool::Config::from_url_and_env::<profiles::WritePool>(write_url.clone())
             .map_err(FromUrlAndEnvError::Write)?;
-        let migrations_check =
-            connection::Config::from_url_and_env::<profiles::Migrations>(write_url)
-                .map_err(FromUrlAndEnvError::MigrationsCheck)?;
+        let migrations_check = crate::CheckOnly::from_url_and_env(write_url)
+            .map_err(FromUrlAndEnvError::MigrationsCheck)?
+            .migrations_check;
 
         Ok(Self {
             write,

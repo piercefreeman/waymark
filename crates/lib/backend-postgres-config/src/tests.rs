@@ -91,6 +91,24 @@ fn read_write_migrate_checks_through_the_given_url_with_the_migrations_timeout()
 }
 
 #[test]
+fn check_only_takes_the_migrations_check_connection_alone() {
+    let config = CheckOnly::from_url_and_env("postgres://app@primary/waymark".into())
+        .expect("the defaults are valid");
+
+    assert_eq!(
+        config.migrations_check.url.expose_secret(),
+        "postgres://app@primary/waymark"
+    );
+    assert_eq!(
+        config
+            .migrations_check
+            .statement_timeout
+            .map(NonZeroDuration::get),
+        Some(std::time::Duration::from_secs(600)),
+    );
+}
+
+#[test]
 fn read_write_only_takes_the_pool_and_the_migrations_check_connection() {
     let config = ReadWriteOnly::from_url_and_env(
         DefaultsFor::Executor,
