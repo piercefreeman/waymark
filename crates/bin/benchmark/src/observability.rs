@@ -7,8 +7,7 @@ use std::sync::Arc;
 use color_eyre::eyre::WrapErr as _;
 use waymark_secret_string::SecretStr;
 
-/// The observability schema: the one this benchmark resets.
-const SCHEMA: &str = "observability";
+use waymark_observability_store_postgres_config::SCHEMA;
 
 /// The observability subsystem of one benchmark run.
 pub struct Observability {
@@ -54,10 +53,16 @@ where
     .await
     .wrap_err("start the prometheus exporter")?;
 
+    // The benchmark migrates the store itself, in one transaction, with
+    // nothing of the store's migrations settings read from the environment.
     let config = waymark_observability_config::ObservabilityConfig::from_urls_and_env(
         dsn.into(),
         dsn.into(),
-        dsn.into(),
+        waymark_migrations_config::RunOrCheck::Run(waymark_migrations_config::Run {
+            connection: dsn.into(),
+            transaction_mode: waymark_migrations_engine::run_flow::TransactionMode::WholeRun,
+            run_lock_timeout: waymark_migrations_engine::run_flow::RunLockTimeout::NoTimeout,
+        }),
     )
     .wrap_err("read the observability config")?;
 
@@ -65,26 +70,22 @@ where
     // count hit the database the pipelines write to.
     let waymark_observability_store_config::ReadWriteMigrate::Postgres(postgres_config) =
         &config.db;
+    let waymark_migrations_config::RunOrCheck::Run(run) = &postgres_config.migrations else {
+        color_eyre::eyre::bail!("the benchmark's observability config checks the migrations");
+    };
 
     // Provision before the reset: `truncate_all` requires a migrated store,
     // and the bringup's own migration run comes after the reset. The
     // migrations connection creates the schema, as the bringup's does.
-    waymark_postgres_bringup::migrate(
-        &postgres_config.migrations,
-        Some(SCHEMA.into()),
-        async |connection| {
-            waymark_migrations_interface::RunMigrations::run(
-                &waymark_observability_store_postgres_migrations::ObservabilityStorePostgresMigrations,
-                connection,
-                waymark_migrations_engine::run_flow::Params {
-                    transaction_mode: waymark_migrations_engine::run_flow::TransactionMode::WholeRun,
-                    run_lock_timeout: waymark_migrations_engine::run_flow::RunLockTimeout::NoTimeout,
-                },
-            )
-            .await
-            .map(|_outcome| ())
-        },
-    )
+    waymark_postgres_bringup::migrate(&run.connection, Some(SCHEMA.into()), async |connection| {
+        waymark_migrations_interface::RunMigrations::run(
+            &waymark_observability_store_postgres_migrations::ObservabilityStorePostgresMigrations,
+            connection,
+            run.params(),
+        )
+        .await
+        .map(|_outcome| ())
+    })
     .await
     .wrap_err("migrate the observability store")?;
 

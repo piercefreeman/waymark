@@ -19,7 +19,7 @@ waymark-http-webapp = { workspace = true }
 waymark-ids = { workspace = true }
 waymark-managed-spawner-supervised = { workspace = true }
 waymark-metrics-bringup = { workspace = true }
-waymark-migrations-engine = { workspace = true }
+waymark-migrations-config = { workspace = true }
 waymark-migrations-interface = { workspace = true }
 waymark-observability-bringup = { workspace = true }
 waymark-postgres-bringup = { workspace = true }

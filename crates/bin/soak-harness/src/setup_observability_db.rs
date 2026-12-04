@@ -3,9 +3,7 @@ use std::time::Duration;
 use color_eyre::eyre::WrapErr as _;
 use waymark_secret_string::SecretString;
 
-/// The schema the executor's observability bringup provisions its store
-/// in. Hardcoded for now — mirrors `waymark-observability-bringup`.
-const OBSERVABILITY_SCHEMA: &str = "observability";
+use waymark_observability_store_postgres_config::SCHEMA as OBSERVABILITY_SCHEMA;
 
 /// Connect the observability store the executor writes to, migrated,
 /// waiting up to `timeout` for its database to accept connections.
@@ -24,20 +22,25 @@ pub async fn connect(
         waymark_observability_config::ObservabilityConfig::from_env_with_unified_urls(dsn, dsn)
             .wrap_err("read the observability config")?;
     let waymark_observability_store_config::ReadWriteMigrate::Postgres(postgres_config) = config.db;
+    // The harness sets the store up for the executor it starts: a store
+    // whose migrations a node only checks would never be migrated.
+    let waymark_migrations_config::RunOrCheck::Run(run) = &postgres_config.migrations else {
+        color_eyre::eyre::bail!(
+            "the harness migrates the observability store: \
+             WAYMARK_OBSERVABILITY_MIGRATIONS_AUTO_RUN and WAYMARK_MIGRATIONS_AUTO_RUN must not \
+             be `false`"
+        );
+    };
 
     crate::common::wait_for_database("the observability database", timeout, || async {
         let migrated = waymark_postgres_bringup::migrate(
-            &postgres_config.migrations,
+            &run.connection,
             Some(OBSERVABILITY_SCHEMA.into()),
             async |connection| {
                 waymark_migrations_interface::RunMigrations::run(
                     &waymark_observability_store_postgres_migrations::ObservabilityStorePostgresMigrations,
                     connection,
-                    waymark_migrations_engine::run_flow::Params {
-                        transaction_mode:
-                            waymark_migrations_engine::run_flow::TransactionMode::WholeRun,
-                        run_lock_timeout: waymark_migrations_engine::run_flow::RunLockTimeout::NoTimeout,
-                    },
+                    run.params(),
                 )
                 .await
                 .map(|_outcome| ())
