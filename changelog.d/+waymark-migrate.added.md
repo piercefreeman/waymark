@@ -1,0 +1,1 @@
+A new `waymark-migrate` binary ships in the wheel: `waymark-migrate <main-database|observability-store> status|check|run`. `status` and `check` inspect a database's migrations without writing anything; `run` applies the pending ones under the migrations engine's run lock.

@@ -1,0 +1,1 @@
+The main database's URLs have dedicated variables: `WAYMARK_MAIN_DATABASE_URL` and `WAYMARK_MAIN_MIGRATIONS_DATABASE_URL`. The shared `WAYMARK_DATABASE_URL` and `WAYMARK_MIGRATIONS_DATABASE_URL` keep working as the fallbacks for every database without a URL of its own.

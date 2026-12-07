@@ -123,3 +123,58 @@ Prereqs:
 cd python
 uv run pytest
 ```
+
+## Changelog
+
+[CHANGELOG.md](CHANGELOG.md) records every change a user of Waymark can observe,
+through whatever channel it ships: the Python API and compiler behavior, environment
+and config knobs, the binaries and their flags, metrics, the HTTP API, migration
+requirements, and the webapp. Internal refactors get no entry.
+
+### Adding an entry
+
+A commit that changes something user-visible adds a fragment file under `changelog.d/`
+in that same commit:
+
+```text
+changelog.d/+<slug>.<type>.md
+```
+
+`<slug>` is any short unique label; `<type>` is one of:
+
+- `breaking` — rendered first, as "Upgrade notes"
+- `added`
+- `changed`
+- `fixed`
+- `removed`
+
+The file body is one or two markdown sentences stating what the user sees or must do —
+not what the code does internally. For example:
+
+```text
+The scheduler polling interval is configurable via `WAYMARK_SCHEDULER_POLL_MS`.
+```
+
+When the PR number is already known, `<PR#>.<type>.md` (no leading `+`) links the entry
+to the PR.
+
+### Cutting a release
+
+Before tagging, fold the pending fragments into `CHANGELOG.md`:
+
+```bash
+bin/changelog build --version <X.Y.Z>
+```
+
+This inserts the new version's section at the top of the log and deletes the consumed
+fragment files, asking once before the deletion (`--yes` skips the prompt); commit the
+result and put the tag on that commit. To preview the section without writing anything,
+add `--draft`.
+
+On the tag, CI creates the GitHub release itself: the version's `CHANGELOG.md` section
+leads the body and the generated PR list follows (dev tags get the generated list
+alone). A release created by hand before CI gets there is left untouched.
+
+`bin/changelog` is a thin wrapper over towncrier, which is pinned in `uv.lock` as a dev
+dependency of the `scripts` workspace member; every towncrier command and flag passes
+through as is.

@@ -1,0 +1,1 @@
+Schema migrations run through Waymark's own migrations engine; the SQLx ledger (`_sqlx_migrations`) is no longer read. A database that Waymark 0.30 or earlier migrated needs a one-time move per database: run the two transition SQL files as the production guide's "Upgrading from Waymark 0.30 or earlier" section describes. Until then, nodes and bridges refuse to start.

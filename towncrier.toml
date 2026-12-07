@@ -1,0 +1,38 @@
+# Changelog generation, run through the bin/changelog wrapper. towncrier is pinned
+# in uv.lock (a dev dependency of the scripts workspace member):
+#
+#   bin/changelog build --version <X.Y.Z>
+#
+# See the "Changelog" section of CONTRIBUTING.md for how to add an entry.
+
+[tool.towncrier]
+directory = "changelog.d"
+filename = "CHANGELOG.md"
+title_format = "## v{version} ({project_date})"
+issue_format = "[#{issue}](https://github.com/piercefreeman/waymark/pull/{issue})"
+ignore = ["README.md"]
+
+[[tool.towncrier.type]]
+directory = "breaking"
+name = "Upgrade notes"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "added"
+name = "Added"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "changed"
+name = "Changed"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "fixed"
+name = "Fixed"
+showcontent = true
+
+[[tool.towncrier.type]]
+directory = "removed"
+name = "Removed"
+showcontent = true
