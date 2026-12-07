@@ -7,6 +7,7 @@ export const metadata = {
 export const sections = [
   { title: 'Topology', id: 'topology' },
   { title: 'Migrations and upgrades', id: 'upgrades' },
+  { title: 'The migrations tool', id: 'waymark-migrate' },
   { title: 'Share an image', id: 'one-image' },
   { title: 'Compose the services', id: 'compose' },
   { title: 'Production settings', id: 'production-settings' },
@@ -83,6 +84,80 @@ the schema, so a rolling update is not supported.
    separate process that can outlive the app; stop those processes too.
 3. Start the nodes on the new version and wait for a healthy node.
 4. Start the app on the same version.
+
+### A careful upgrade {{ id: 'careful-upgrades' }}
+
+The nodes can leave the migrations to a step of your own, so a node never
+migrates a database by accident: with `WAYMARK_MIGRATIONS_AUTO_RUN=false`, and
+no per-database `…_MIGRATIONS_AUTO_RUN` of its own, a node only checks the
+migrations at startup and refuses to start unless each database exactly
+matches its release. It then needs no migrations URL and
+no rights beyond reading and writing. The upgrade becomes:
+
+1. Snapshot the database.
+2. Stop every app container, bridge, and node, as above.
+3. Run the migrations of each database with the new version's
+   [`waymark-migrate`](#waymark-migrate), with each migration in no
+   transaction around it, so no migration holds its locks for the whole run:
+
+   ```bash
+   WAYMARK_MAIN_MIGRATIONS_TRANSACTION_MODE=unmanaged waymark-migrate main-database run
+   WAYMARK_OBSERVABILITY_MIGRATIONS_TRANSACTION_MODE=unmanaged waymark-migrate observability-store run
+   ```
+
+   A migration that fails leaves its database partly migrated: restore the
+   snapshot.
+4. Start the nodes on the new version, then the app.
+
+## The migrations tool {{ id: 'waymark-migrate' }}
+
+`waymark-migrate` inspects and runs the migrations without starting a node,
+for example as a step of a deploy pipeline. It ships in the same package as
+`waymark-executor` and acts on one database per run: `main-database` or
+`observability-store`. It reads the database variables a node reads for
+that database, the [main database's](/guides/configuration#node-advanced)
+or the [observability store's](/guides/configuration#observability), and
+none of the other database's.
+
+```bash
+waymark-migrate main-database status
+waymark-migrate main-database check
+waymark-migrate main-database run
+```
+
+- `status` reports the applied and the pending migrations. It writes nothing.
+- `check` reports the same, and its exit code tells whether the database
+  exactly matches the release's migrations. It writes nothing.
+- `run` applies the pending migrations as a node does at startup, with the
+  same run settings, the
+  [main database's](/guides/configuration#node-advanced) or the
+  [observability store's](/guides/configuration#observability): while a
+  node or another run migrates the same database, it waits for it, in one
+  statement bounded by `WAYMARK_MIGRATIONS_RUN_LOCK_TIMEOUT_MS` (or the
+  database's own) and by the migrations connection's statement timeout, and
+  then goes by what that run left. When the database's transaction mode is
+  `whole-run`, the default, all pending migrations are applied in one
+  transaction. With `unmanaged`, each migration runs with no transaction
+  around it: one that fails leaves the database partly migrated, and both
+  nodes and the tool refuse it until the snapshot taken before the run is
+  restored. It does not read `WAYMARK_MIGRATIONS_AUTO_RUN`.
+
+There are no rollbacks: restore the snapshot to go back.
+
+Each run logs to the standard output, as the node does. A command the
+command line parses prints one JSON object there last, on a line of its
+own, unless the report itself cannot be written: then it exits with `1`.
+`--help` and a command line that is not valid print none.
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | `status` reported; `check` found the database exactly at the release's migrations; `run` applied the pending migrations, or none was pending. |
+| `1` | The command failed, or its report could not be written. |
+| `2` | The command line is not valid. |
+| `3` | `check` found pending migrations, or a database the migrations engine is not set up in. |
+| `4` | A migration is marked as started and not as finished: for `check`, a run with no transaction around it is applying it or failed it; for `run`, an earlier run did not finish it. |
+| `5` | The applied migrations conflict with the release's migrations. |
+| `6` | `check` and `run` found a database that was migrated by Waymark 0.30 or earlier and not [moved to this release's migrations ledger](#upgrades) yet. |
 
 ## Share an image {{ id: 'one-image' }}
 
