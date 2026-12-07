@@ -4220,6 +4220,8 @@ name = "waymark-backend-postgres-config"
 version = "0.1.0"
 dependencies = [
  "thiserror",
+ "waymark-migrations-config",
+ "waymark-migrations-engine",
  "waymark-nonzero-duration",
  "waymark-postgres-config",
  "waymark-secret-string",
@@ -4281,6 +4283,7 @@ dependencies = [
  "waymark-managed-spawner",
  "waymark-managed-spawner-supervised",
  "waymark-metrics-bringup",
+ "waymark-migrations-config",
  "waymark-migrations-engine",
  "waymark-migrations-interface",
  "waymark-nonzero-duration",
@@ -4291,6 +4294,7 @@ dependencies = [
  "waymark-observability-setup",
  "waymark-observability-store-config",
  "waymark-observability-store-postgres",
+ "waymark-observability-store-postgres-config",
  "waymark-observability-store-postgres-migrations",
  "waymark-postgres-bringup",
  "waymark-postgres-config",
@@ -4609,7 +4613,7 @@ dependencies = [
  "waymark-ids",
  "waymark-managed-spawner-supervised",
  "waymark-metrics-bringup",
- "waymark-migrations-engine",
+ "waymark-migrations-config",
  "waymark-migrations-interface",
  "waymark-observability-bringup",
  "waymark-postgres-bringup",
@@ -4981,6 +4985,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "waymark-migrations-config"
+version = "0.1.0"
+dependencies = [
+ "envfury",
+ "thiserror",
+ "waymark-migrations-engine",
+]
+
+[[package]]
 name = "waymark-migrations-engine"
 version = "0.1.0"
 dependencies = [
@@ -5201,13 +5214,14 @@ dependencies = [
  "waymark-ids",
  "waymark-lossy-batcher",
  "waymark-managed-spawner",
- "waymark-migrations-engine",
+ "waymark-migrations-config",
  "waymark-migrations-interface",
  "waymark-observability-config",
  "waymark-observability-events-bringup",
  "waymark-observability-events-vm-driver-hooks",
  "waymark-observability-store-config",
  "waymark-observability-store-postgres",
+ "waymark-observability-store-postgres-config",
  "waymark-observability-store-postgres-migrations",
  "waymark-postgres-bringup",
 ]
@@ -5218,6 +5232,7 @@ version = "0.1.0"
 dependencies = [
  "thiserror",
  "waymark-essential-metrics-config",
+ "waymark-migrations-config",
  "waymark-observability-events-config",
  "waymark-observability-store-config",
  "waymark-secret-string",
@@ -5419,6 +5434,8 @@ version = "0.1.0"
 dependencies = [
  "envfury",
  "thiserror",
+ "waymark-migrations-config",
+ "waymark-migrations-engine",
  "waymark-observability-store-postgres-config",
  "waymark-postgres-config",
  "waymark-secret-string",
@@ -5467,6 +5484,8 @@ name = "waymark-observability-store-postgres-config"
 version = "0.1.0"
 dependencies = [
  "thiserror",
+ "waymark-migrations-config",
+ "waymark-migrations-engine",
  "waymark-nonzero-duration",
  "waymark-postgres-config",
  "waymark-secret-string",
@@ -5787,12 +5806,13 @@ dependencies = [
  "waymark-ids",
  "waymark-ir-parser",
  "waymark-managed-process",
- "waymark-migrations-engine",
+ "waymark-migrations-config",
  "waymark-migrations-interface",
  "waymark-nonzero-duration",
  "waymark-observability-config",
  "waymark-observability-store-config",
  "waymark-observability-store-postgres",
+ "waymark-observability-store-postgres-config",
  "waymark-observability-store-postgres-migrations",
  "waymark-os-shutdown-requests",
  "waymark-postgres-bringup",
