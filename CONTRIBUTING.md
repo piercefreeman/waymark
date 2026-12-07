@@ -171,6 +171,10 @@ fragment files, asking once before the deletion (`--yes` skips the prompt); comm
 result and put the tag on that commit. To preview the section without writing anything,
 add `--draft`.
 
+On the tag, CI creates the GitHub release itself: the version's `CHANGELOG.md` section
+leads the body and the generated PR list follows (dev tags get the generated list
+alone). A release created by hand before CI gets there is left untouched.
+
 `bin/changelog` is a thin wrapper over towncrier, which is pinned in `uv.lock` as a dev
 dependency of the `scripts` workspace member; every towncrier command and flag passes
 through as is.
