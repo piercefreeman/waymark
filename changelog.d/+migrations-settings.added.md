@@ -1,0 +1,1 @@
+Migrations runs are configurable: `WAYMARK_MIGRATIONS_AUTO_RUN` (`false` makes a node check the pending migrations at startup instead of running them), `WAYMARK_MIGRATIONS_TRANSACTION_MODE`, and `WAYMARK_MIGRATIONS_RUN_LOCK_TIMEOUT_MS`, each overridable per database as `WAYMARK_MAIN_MIGRATIONS_<SETTING>` / `WAYMARK_OBSERVABILITY_MIGRATIONS_<SETTING>`.
