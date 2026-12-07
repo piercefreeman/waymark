@@ -74,6 +74,7 @@ waymark-migrations-engine-assertion = { path = "crates/lib/migrations-engine-ass
 waymark-migrations-engine-migration = { path = "crates/lib/migrations-engine-migration" }
 waymark-migrations-engine-migrator = { path = "crates/lib/migrations-engine-migrator" }
 waymark-migrations-interface = { path = "crates/lib/migrations-interface" }
+waymark-migrations-source-checksums-core = { path = "crates/lib/migrations-source-checksums-core" }
 waymark-node-sequence = { path = "crates/lib/node-sequence" }
 waymark-nonzero-duration = { path = "crates/lib/nonzero-duration" }
 waymark-observability = { path = "crates/lib/observability" }
