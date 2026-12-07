@@ -1,0 +1,1 @@
+Migration 0027 of the main database rewrites every stored VM runtime snapshot (and every schedule's initial snapshot) onto the id map shape, in one transaction, so expect its run time to scale with the number of stored snapshots.
