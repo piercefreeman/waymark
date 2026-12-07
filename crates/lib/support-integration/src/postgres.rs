@@ -26,9 +26,13 @@ pub struct ConnectPoolError(#[source] pub sqlx::Error);
 /// Error returned when the local Postgres bootstrap fails.
 #[derive(Debug, thiserror::Error)]
 pub enum EnsureLocalPostgresError {
+    /// No connection could be acquired for the database migrations.
+    #[error("acquire a connection for the migrations: {0}")]
+    Acquire(#[source] sqlx::Error),
+
     /// Applying the database migrations failed.
     #[error("run migrations: {0}")]
-    Migrations(#[source] sqlx::migrate::MigrateError),
+    Migrations(#[source] waymark_backend_postgres_migrations::RunError),
 
     /// The docker compose command could not be run.
     #[error("run docker compose in {root}: {source}")]
@@ -77,19 +81,46 @@ pub async fn connect_pool(dsn: &SecretStr) -> Result<PgPool, ConnectPoolError> {
 
 async fn ensure_local_postgres_impl() -> Result<(), EnsureLocalPostgresError> {
     if let Ok(pool) = connect_pool(LOCAL_POSTGRES_DSN).await {
-        waymark_backend_postgres_migrations::run(&pool)
-            .await
-            .map_err(EnsureLocalPostgresError::Migrations)?;
+        run_migrations(&pool).await?;
         pool.close().await;
         return Ok(());
     }
 
     run_compose_up().await?;
     let pool = wait_for_postgres(LOCAL_POSTGRES_DSN).await?;
-    waymark_backend_postgres_migrations::run(&pool)
-        .await
-        .map_err(EnsureLocalPostgresError::Migrations)?;
+    run_migrations(&pool).await?;
     pool.close().await;
+    Ok(())
+}
+
+/// Migrate the main database to its migrations through a connection of
+/// `pool`, which is back in the pool when the migrations succeed, and
+/// closed when they fail.
+async fn run_migrations(pool: &PgPool) -> Result<(), EnsureLocalPostgresError> {
+    let mut connection = pool
+        .acquire()
+        .await
+        .map_err(EnsureLocalPostgresError::Acquire)?;
+
+    let migrated = waymark_migrations_interface::RunMigrations::run(
+        &waymark_backend_postgres_migrations::BackendPostgresMigrations,
+        &mut connection,
+        waymark_migrations_engine::run_flow::Params {
+            transaction_mode: waymark_migrations_engine::run_flow::TransactionMode::WholeRun,
+            run_lock_timeout: waymark_migrations_engine::run_flow::RunLockTimeout::NoTimeout,
+        },
+    )
+    .await;
+
+    if migrated.is_err() {
+        // A connection the migrations failed on may still hold their
+        // session's state: it never goes back to the pool, and dropping it
+        // closes it.
+        drop(connection.detach());
+    }
+
+    migrated.map_err(EnsureLocalPostgresError::Migrations)?;
+
     Ok(())
 }
 

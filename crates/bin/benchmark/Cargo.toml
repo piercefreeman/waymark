@@ -13,6 +13,8 @@ waymark-ids = { workspace = true }
 waymark-managed-spawner = { workspace = true }
 waymark-managed-spawner-supervised = { workspace = true }
 waymark-metrics-bringup = { workspace = true }
+waymark-migrations-engine = { workspace = true }
+waymark-migrations-interface = { workspace = true }
 waymark-nonzero-duration = { workspace = true }
 waymark-observability = { workspace = true }
 waymark-observability-bringup = { workspace = true }
