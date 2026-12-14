@@ -77,10 +77,11 @@ the reason, run `waymark-bridge` by hand with the app's environment.
 Plan downtime for the whole upgrade. Running bridges and nodes don't recheck
 the schema, so a rolling update is not supported.
 
-1. Snapshot the database. The old version refuses the migrated schema, so you
-   cannot roll back by restarting the old containers.
-2. Stop every app container, bridge, and node. The SDK starts the bridge as a
+1. Stop every app container, bridge, and node. The SDK starts the bridge as a
    separate process that can outlive the app; stop those processes too.
+2. Snapshot each database, once every app container, bridge, and node has
+   exited. The old version refuses the migrated schema, so you cannot roll
+   back by restarting the old containers.
 3. Start the nodes on the new version and wait for a healthy node.
 4. Start the app on the same version.
 
