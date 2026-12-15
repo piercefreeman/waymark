@@ -16,11 +16,12 @@
 //! It shuts down gracefully on Ctrl+C or a termination request.
 //!
 //! Configuration is via environment variables:
-//! - WAYMARK_DATABASE_URL: PostgreSQL connection string (required unless in-memory)
-//! - WAYMARK_DATABASE_MAX_CONNECTIONS: connection cap for the database pool (default: 10)
-//! - WAYMARK_DATABASE_STATEMENT_TIMEOUT_MS: statement timeout on the database pool, `0` for none (default: 60000)
-//! - WAYMARK_DATABASE_ACQUIRE_TIMEOUT_MS: how long taking a connection from the database pool may wait, `0` refuses to boot (default: 30000)
-//! - WAYMARK_MIGRATIONS_STATEMENT_TIMEOUT_MS: statement timeout on the connection the startup checks the database's migrations through, `0` for none (default: 600000)
+//! - WAYMARK_DATABASE_URL: PostgreSQL connection string for every database that has no URL of its own (required unless in-memory, or each has one)
+//! - WAYMARK_MAIN_DATABASE_URL: DSN for the main database (default: WAYMARK_DATABASE_URL)
+//! - WAYMARK_MAIN_POSTGRES_MAX_CONNECTIONS: connection cap for the database pool (default: 10)
+//! - WAYMARK_MAIN_POSTGRES_STATEMENT_TIMEOUT_MS: statement timeout on the database pool, `0` for none (default: 60000)
+//! - WAYMARK_MAIN_POSTGRES_ACQUIRE_TIMEOUT_MS: how long taking a connection from the database pool may wait, `0` refuses to boot (default: 30000)
+//! - WAYMARK_MAIN_POSTGRES_MIGRATIONS_STATEMENT_TIMEOUT_MS: statement timeout on the connection the startup checks the database's migrations through, `0` for none (default: 600000)
 //! - WAYMARK_OBSERVABILITY_DATABASE_URL: DSN for the observability store (default: WAYMARK_DATABASE_URL)
 //! - WAYMARK_OBSERVABILITY_POSTGRES_MAX_CONNECTIONS: Connection cap for the observability write pool (default: 4)
 //! - WAYMARK_OBSERVABILITY_POSTGRES_STATEMENT_TIMEOUT_MS: Statement timeout on the observability write pool, `0` for none (default: 30000)
@@ -80,10 +81,7 @@ async fn main()
         let database = waymark_backend_postgres_config::ReadWriteOnly::from_env(
             waymark_backend_postgres_config::DefaultsFor::Bridge,
         )?;
-        let observability_store =
-            waymark_observability_store_config::WriteOnly::from_env_url_with_default(
-                &database.read_write.url,
-            )?;
+        let observability_store = waymark_observability_store_config::WriteOnly::from_env()?;
         let observability_events =
             waymark_observability_events_config::ObservabilityEventsConfig::from_env()?;
 
