@@ -194,17 +194,18 @@ pub enum MigrateError<RunError> {
 /// Migrate a database through a connection of its own, scoped to
 /// `schema`, which it creates if missing, or unscoped when `schema` is
 /// `None`: `run_fn` runs the migrations on it, and it is closed once they
-/// are done, whether they succeeded or not.
+/// are done, whether they succeeded or not. What `run_fn` gives back is
+/// what the call returns.
 ///
 /// A close that fails after the migrations succeeded still fails the
 /// call: the link to the server broke.
-pub async fn migrate<RunFn, RunError>(
+pub async fn migrate<RunFn, Output, RunError>(
     config: &waymark_postgres_config::connection::Config,
     schema: Option<Cow<'_, str>>,
     run_fn: RunFn,
-) -> Result<(), MigrateError<RunError>>
+) -> Result<Output, MigrateError<RunError>>
 where
-    RunFn: AsyncFnOnce(&mut sqlx::PgConnection) -> Result<(), RunError>,
+    RunFn: AsyncFnOnce(&mut sqlx::PgConnection) -> Result<Output, RunError>,
 {
     let mut migrations_connection = connection(ConnectionParams {
         config,
@@ -220,11 +221,11 @@ where
 
     // A failed run is the error worth reporting; when the close fails too,
     // its error is dropped: the connection is gone either way.
-    ran.map_err(MigrateError::Run)?;
+    let output = ran.map_err(MigrateError::Run)?;
 
     closed.map_err(MigrateError::Close)?;
 
-    Ok(())
+    Ok(output)
 }
 
 /// Error returned by [`check_migrations`].

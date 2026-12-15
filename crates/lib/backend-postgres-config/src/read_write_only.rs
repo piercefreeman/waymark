@@ -3,7 +3,6 @@
 use waymark_postgres_config::{connection, pool};
 use waymark_secret_string::SecretString;
 
-use crate::profiles;
 use crate::{DefaultsFor, UrlFromEnvError};
 
 /// Configuration for the main database, read and written.
@@ -53,8 +52,9 @@ impl ReadWriteOnly {
         let read_write = defaults_for
             .read_write_pool_from_url_and_env(url.clone())
             .map_err(FromEnvError::ReadWrite)?;
-        let migrations_check = connection::Config::from_url_and_env::<profiles::Migrations>(url)
-            .map_err(FromEnvError::MigrationsCheck)?;
+        let migrations_check = crate::CheckMigrationsOnly::from_url_and_env(url)
+            .map_err(FromEnvError::MigrationsCheck)?
+            .migrations_check;
 
         Ok(Self {
             read_write,
@@ -72,8 +72,9 @@ impl ReadWriteOnly {
         let read_write = defaults_for
             .read_write_pool_from_url_and_env(url.clone())
             .map_err(FromUrlAndEnvError::ReadWrite)?;
-        let migrations_check = connection::Config::from_url_and_env::<profiles::Migrations>(url)
-            .map_err(FromUrlAndEnvError::MigrationsCheck)?;
+        let migrations_check = crate::CheckMigrationsOnly::from_url_and_env(url)
+            .map_err(FromUrlAndEnvError::MigrationsCheck)?
+            .migrations_check;
 
         Ok(Self {
             read_write,
