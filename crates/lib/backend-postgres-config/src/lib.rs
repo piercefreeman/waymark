@@ -27,6 +27,10 @@ const DATABASE_URL_VARIABLE: &str = "WAYMARK_MAIN_DATABASE_URL";
 /// The main database's own migrations URL variable.
 const MIGRATIONS_DATABASE_URL_VARIABLE: &str = "WAYMARK_MAIN_MIGRATIONS_DATABASE_URL";
 
+/// The main database in the variables of its migrations settings:
+/// `WAYMARK_MAIN_MIGRATIONS_<SETTING>`.
+const MIGRATIONS_SETTINGS_DATABASE: &str = "MAIN";
+
 /// The error of telling one of the main database's URLs from the
 /// environment.
 type UrlFromEnvError = waymark_postgres_config::database_url::FromEnvError;

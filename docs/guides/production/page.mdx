@@ -44,13 +44,18 @@ independently; only an [upgrade](#upgrades) needs an order.
 
 ## Migrations and upgrades {{ id: 'upgrades' }}
 
-Nodes migrate the database schema at startup. With HTTP enabled, `/healthz`
-becomes available after migration finishes. Each database's pending
-migrations are applied in one transaction of its own: a migration that fails
-leaves that database's schema as it was. A node that starts while another one
-migrates the same database waits for it, up to the statement timeout of its
-migrations connection, and then finds the migrations applied, or applies them
-itself; past it, the node fails to start.
+Nodes migrate the database schema at startup, unless
+[`WAYMARK_MIGRATIONS_AUTO_RUN`](/guides/configuration#node-advanced) is
+`false`. With HTTP enabled, `/healthz` becomes available after migration
+finishes. By default each database's pending migrations are applied in one
+transaction of its own: a migration that fails leaves that database's schema
+as it was. A node that runs the migrations and starts while another one
+migrates the same database waits for it, at most for its run lock timeout
+(`WAYMARK_MIGRATIONS_RUN_LOCK_TIMEOUT_MS`, no timeout of its own by default)
+and the statement timeout of its migrations connection, and then finds the
+migrations applied, or applies them itself; past either, it fails to start.
+A node with auto-run off only checks: like the bridge, it does not wait for
+a migration in progress, and refuses to start until it is done.
 
 The bridge never migrates. It checks the schema only at startup, and refuses
 to start unless the schema exactly matches its own migrations; it does not
