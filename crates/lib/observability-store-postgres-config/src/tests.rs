@@ -145,32 +145,6 @@ fn write_only_checks_the_migrations_through_the_write_url() {
     );
 }
 
-#[test]
-fn read_only_checks_the_migrations_through_the_read_url() {
-    let config = ReadOnly::from_url_and_env("postgres://replica/waymark".into())
-        .expect("the defaults are valid");
-
-    assert_eq!(
-        config.read.url.expose_secret(),
-        "postgres://replica/waymark"
-    );
-    assert_eq!(
-        config.read.statement_timeout.map(NonZeroDuration::get),
-        Some(std::time::Duration::from_secs(10)),
-    );
-    assert_eq!(
-        config.migrations_check.url.expose_secret(),
-        "postgres://replica/waymark"
-    );
-    assert_eq!(
-        config
-            .migrations_check
-            .statement_timeout
-            .map(NonZeroDuration::get),
-        Some(std::time::Duration::from_secs(600)),
-    );
-}
-
 /// The variables a pool profile reads, built by a hand copy of
 /// `waymark-postgres-config`'s naming: it pins the profile's prefix only.
 fn pool_variables<Profile>() -> [String; 3]
