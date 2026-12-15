@@ -1,0 +1,15 @@
+[package]
+name = "waymark-migrations-rust-code-fixture-migration-1-fixture"
+edition = "2024"
+version.workspace = true
+publish = false
+
+[package.metadata.waymark-migration]
+crate-prefix = "waymark-migrations-rust-code-fixture-migration-"
+
+[dependencies]
+waymark-migrations-engine-migration = { workspace = true }
+waymark-migrations-rust-code = { workspace = true }
+
+[lib]
+doctest = false

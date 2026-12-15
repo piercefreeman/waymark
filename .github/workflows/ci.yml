@@ -148,6 +148,12 @@ jobs:
         with:
           shared-key: waymark
 
+      # The crate capture tests of the Rust-code migrations run cargo with
+      # `--frozen` over the packages of every platform; a build downloads the
+      # host's alone, and the Rust cache is not there on every run.
+      - name: Fetch the packages of every platform
+        run: cargo fetch --locked
+
       - name: Install cargo-llvm-cov
         uses: taiki-e/install-action@cargo-llvm-cov
 
@@ -276,6 +282,12 @@ jobs:
         uses: Swatinem/rust-cache@v2.8.2
         with:
           shared-key: waymark
+
+      # The crate capture tests of the Rust-code migrations run cargo with
+      # `--frozen` over the packages of every platform; a build downloads the
+      # host's alone, and the Rust cache is not there on every run.
+      - name: Fetch the packages of every platform
+        run: cargo fetch --locked
 
       - name: Install cargo-llvm-cov
         uses: taiki-e/install-action@cargo-llvm-cov
