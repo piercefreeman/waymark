@@ -1,0 +1,9 @@
+#!/usr/bin/env sh
+# The changelog tool: towncrier, pinned in uv.lock, run from the repo root.
+#
+#   bin/changelog build --version <X.Y.Z>
+#
+# See the "Changelog" section of CONTRIBUTING.md.
+set -e
+cd "$(dirname "$0")/.."
+exec uv run towncrier "$@"
