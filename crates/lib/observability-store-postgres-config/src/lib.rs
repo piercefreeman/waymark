@@ -18,6 +18,10 @@ pub mod read_write;
 pub mod read_write_migrate;
 pub mod write_only;
 
+/// The schema the Postgres observability store's tables are in, wherever
+/// its database is.
+pub const SCHEMA: &str = "observability";
+
 pub use self::migrate_only::MigrateOnly;
 pub use self::read_only::ReadOnly;
 pub use self::read_write::ReadWrite;

@@ -139,30 +139,51 @@ fn given_unified_urls_stand_in_for_the_variables_that_are_not_set() {
         postgres.read.url.expose_secret(),
         "postgres://app@prod/waymark"
     );
+    // Nor is any migrations setting: the migrations run, through the
+    // unified migrations URL.
+    let waymark_migrations_config::RunOrCheck::Run(run) = &postgres.migrations else {
+        panic!("the migrations run");
+    };
     assert_eq!(
-        postgres.migrations.url.expose_secret(),
+        run.connection.url.expose_secret(),
         "postgres://owner@prod/waymark"
     );
 }
 
 #[test]
 fn a_migrations_url_of_another_backend_is_refused() {
-    let error = ReadWriteMigrate::from_urls_and_env(
-        "postgres://localhost/waymark".into(),
-        "postgres://localhost/waymark".into(),
-        "mysql://localhost/waymark".into(),
-    )
-    .expect_err("the migrations must go to the backend the writes go to");
-    assert!(matches!(
-        error,
-        read_write_migrate::FromEnvError::MigrationsSchemeDiffers { write, migrations }
-            if write == "postgres" && migrations == "mysql"
-    ));
+    for migrations in [
+        waymark_migrations_config::RunOrCheck::Run(run("mysql://localhost/waymark")),
+        waymark_migrations_config::RunOrCheck::Check(waymark_migrations_config::Check {
+            connection: "mysql://localhost/waymark".into(),
+        }),
+    ] {
+        let error = ReadWriteMigrate::from_urls_and_env(
+            "postgres://localhost/waymark".into(),
+            "postgres://localhost/waymark".into(),
+            migrations,
+        )
+        .expect_err("the migrations must go to the backend the writes go to");
+        assert!(matches!(
+            error,
+            read_write_migrate::FromEnvError::MigrationsSchemeDiffers { write, migrations }
+                if write == "postgres" && migrations == "mysql"
+        ));
+    }
+}
+
+/// A run in one transaction through `url`.
+fn run(url: &str) -> waymark_migrations_config::Run<SecretString> {
+    waymark_migrations_config::Run {
+        connection: url.into(),
+        transaction_mode: waymark_migrations_engine::run_flow::TransactionMode::WholeRun,
+        run_lock_timeout: waymark_migrations_engine::run_flow::RunLockTimeout::NoTimeout,
+    }
 }
 
 #[test]
 fn migrate_only_refuses_an_unknown_scheme() {
-    let error = MigrateOnly::from_url_and_env("mysql://localhost/waymark".into())
+    let error = MigrateOnly::from_url_and_env(run("mysql://localhost/waymark"))
         .expect_err("mysql must not be dispatched");
     assert!(matches!(
         error,

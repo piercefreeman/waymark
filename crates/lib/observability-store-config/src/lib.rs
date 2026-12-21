@@ -34,6 +34,10 @@ const READ_DATABASE_URL_VARIABLE: &str = "WAYMARK_OBSERVABILITY_READ_DATABASE_UR
 /// The store's own migrations URL variable.
 const MIGRATIONS_DATABASE_URL_VARIABLE: &str = "WAYMARK_OBSERVABILITY_MIGRATIONS_DATABASE_URL";
 
+/// The store in the variables of its migrations settings:
+/// `WAYMARK_OBSERVABILITY_MIGRATIONS_<SETTING>`.
+const MIGRATIONS_SETTINGS_DATABASE: &str = "OBSERVABILITY";
+
 /// The error of telling the store's URL or its migrations URL from the
 /// environment.
 type UrlFromEnvError = waymark_postgres_config::database_url::FromEnvError;
