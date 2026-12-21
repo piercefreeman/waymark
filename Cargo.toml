@@ -74,7 +74,9 @@ waymark-migrations-engine-assertion = { path = "crates/lib/migrations-engine-ass
 waymark-migrations-engine-migration = { path = "crates/lib/migrations-engine-migration" }
 waymark-migrations-engine-migrator = { path = "crates/lib/migrations-engine-migrator" }
 waymark-migrations-interface = { path = "crates/lib/migrations-interface" }
+waymark-migrations-rust-code = { path = "crates/lib/migrations-rust-code" }
 waymark-migrations-rust-code-core = { path = "crates/lib/migrations-rust-code-core" }
+waymark-migrations-rust-code-macros = { path = "crates/lib/migrations-rust-code-macros" }
 waymark-migrations-source-checksums-core = { path = "crates/lib/migrations-source-checksums-core" }
 waymark-migrations-source-checksums-proc-macro-helpers = { path = "crates/lib/migrations-source-checksums-proc-macro-helpers" }
 waymark-migrations-sql-file-core = { path = "crates/lib/migrations-sql-file-core" }
@@ -252,6 +254,7 @@ envfury = "0.3"
 function_name = "0.3"
 futures-core = "0.3"
 futures-util = "0.3"
+guppy = "0.19"
 hex = "0.4"
 http-body-util = "0.1"
 index_type = "0.4"
