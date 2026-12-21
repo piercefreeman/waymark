@@ -72,7 +72,18 @@ where
     waymark_postgres_bringup::migrate(
         &postgres_config.migrations,
         Some(SCHEMA.into()),
-        async |connection| waymark_observability_store_postgres_migrations::run(connection).await,
+        async |connection| {
+            waymark_migrations_interface::RunMigrations::run(
+                &waymark_observability_store_postgres_migrations::ObservabilityStorePostgresMigrations,
+                connection,
+                waymark_migrations_engine::run_flow::Params {
+                    transaction_mode: waymark_migrations_engine::run_flow::TransactionMode::WholeRun,
+                    run_lock_timeout: waymark_migrations_engine::run_flow::RunLockTimeout::NoTimeout,
+                },
+            )
+            .await
+            .map(|_outcome| ())
+        },
     )
     .await
     .wrap_err("migrate the observability store")?;
