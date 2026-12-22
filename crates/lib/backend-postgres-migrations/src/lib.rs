@@ -55,6 +55,7 @@ fn migrations() -> nonempty_collections::NEVec<Migration> {
         "migrations/0024_rename_action_call_completions_outcome.sql",
         "migrations/0025_drop_worker_status.sql",
         "migrations/0026_action_call_request_lock_nonce.sql",
+        waymark_backend_postgres_migration_0027_id_map_tables,
     ]
 }
 
