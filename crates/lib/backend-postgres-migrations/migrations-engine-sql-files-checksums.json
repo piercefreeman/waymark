@@ -25,6 +25,7 @@
     "migrations/0023_canonical_row_lock_order.sql": "sha256:5bb366db18cbb999715cf8374e863299152604ef914b3b97113cb58203a46d49",
     "migrations/0024_rename_action_call_completions_outcome.sql": "sha256:bd552a34613e685cb0e9e8598e990fc416da5b73d33fb14f67a9657840c92569",
     "migrations/0025_drop_worker_status.sql": "sha256:82d8a4eeba0006c49011115b8cbd92f5851a369e33ba490399e6090ec4dd56e1",
-    "migrations/0026_action_call_request_lock_nonce.sql": "sha256:41b77178666dd7b6db76f3b1a6ef8b692ea9bbf4680505a71b3641e480f0d1e4"
+    "migrations/0026_action_call_request_lock_nonce.sql": "sha256:41b77178666dd7b6db76f3b1a6ef8b692ea9bbf4680505a71b3641e480f0d1e4",
+    "migrations/0028_snapshot_generation.sql": "sha256:77879efb5bbacb3853b2bfb5cf6850cafef5b0832371e5ee5d1c44e559406a28"
   }
 }

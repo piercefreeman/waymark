@@ -136,7 +136,7 @@ CREATE TABLE _sqlx_migrations (
     .await
     .expect("create the SQLx migrations ledger");
 
-    for migration in super::migrations().iter() {
+    for migration in migrations_as_of_waymark_0_30() {
         let MigrationSource::SqlFile(migration) = migration else {
             continue;
         };
@@ -162,12 +162,11 @@ VALUES ($1, $2, TRUE, $3, 0)
     }
 }
 
-/// How many SQL-file migrations the main database has.
-fn sql_file_migrations() -> usize {
+/// The SQLx ledger ended at version 26. Later SQL files use the new engine.
+fn migrations_as_of_waymark_0_30() -> impl Iterator<Item = super::Migration> {
     super::migrations()
-        .iter()
-        .filter(|migration| matches!(migration, MigrationSource::SqlFile(_)))
-        .count()
+        .into_iter()
+        .take_while(|migration| migration.migration_metadata().version.to_raw() <= 26)
 }
 
 /// How many of the main database's migrations are applied, through a
@@ -237,17 +236,11 @@ ORDER BY version
     .expect("read the ledger")
 }
 
-/// The rows the migrations engine writes into its ledger as it applies
-/// the SQL-file migrations of this build to a database, once each is
-/// finished.
+/// The rows expected in the engine ledger immediately after transition.
 fn ledger_rows_of_a_migrated_database() -> Vec<LedgerRow> {
-    super::migrations()
-        .iter()
-        .filter_map(|migration| match migration {
-            MigrationSource::SqlFile(migration) => Some(migration.migration_metadata()),
-            MigrationSource::RustCode(_) => None,
-        })
-        .map(|metadata| {
+    migrations_as_of_waymark_0_30()
+        .map(|migration| {
+            let metadata = migration.migration_metadata();
             (
                 i64::from(metadata.version.to_raw()),
                 metadata.description.to_owned(),
@@ -540,7 +533,7 @@ CREATE SCHEMA "{REFERENCE_SCHEMA}"
     let Ok(applied) = after else {
         panic!("the engine reads the ledger the file wrote: {after:?}");
     };
-    assert_eq!(applied, sql_file_migrations());
+    assert_eq!(applied, migrations_as_of_waymark_0_30().count());
     assert!(!table_exists(&mut connection, SCHEMA, "_sqlx_migrations").await);
     assert!(!made_by_the_file.is_empty());
     assert_eq!(made_by_the_file, created_by_the_engine);

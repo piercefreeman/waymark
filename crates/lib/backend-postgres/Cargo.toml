@@ -36,6 +36,8 @@ tokio = { workspace = true, features = ["macros"] }
 uuid = { workspace = true }
 
 [dev-dependencies]
+waymark-batcher = { workspace = true }
+waymark-state-vm-runtimes = { workspace = true }
 waymark-support-test = { workspace = true }
 
 serial_test = { workspace = true }
