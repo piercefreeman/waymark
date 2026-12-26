@@ -4,6 +4,181 @@ use super::super::test_helpers::{
     TEST_VM_SNAPSHOT, deadlock, register_test_vm, register_test_vm_with_id, setup_backend,
 };
 use waymark_ids::InstanceId;
+use waymark_state_vm_runtimes_backend::{
+    LoadForRevive as _, StoreSnapshots as _, StoreSnapshotsItem,
+};
+
+#[serial(postgres)]
+#[tokio::test]
+async fn acknowledged_results_survive_every_two_driver_handoff() {
+    use nonempty_collections::nev;
+    use waymark_action_completions_reconciler_backend::{
+        AckCompletions as _, CompletionKey, CompletionRecord, PollCompletions as _,
+        RecordCompletions as _,
+    };
+    use waymark_vm_runtime_effect::EffectNumber;
+    use waymark_vm_runtime_promise_core::PromiseStateId;
+
+    let backend = setup_backend().await;
+    // Interleave A's store and ack with B's revive, store and ack in all
+    // ten orders. Each byte in the opaque snapshot identifies an applied result.
+    for store in 0..=3 {
+        for ack in store..=3 {
+            let (vm_id, _) = register_test_vm(&backend).await;
+            let key = |index| CompletionKey {
+                vm_id,
+                promise_state_id: PromiseStateId::from_raw(index),
+            };
+            let completion = |index| CompletionRecord {
+                vm_id,
+                promise_state_id: key(index).promise_state_id,
+                effect_number: EffectNumber(index),
+                execution_result: vec![index as u8],
+            };
+            let results = nev![completion(1), completion(2)];
+            backend
+                .record_completions(results.as_nonempty_slice())
+                .await
+                .unwrap();
+            let old = backend.load_for_revive(&vm_id).await.unwrap();
+            assert_eq!(old.snapshot, TEST_VM_SNAPSHOT);
+            let mut old_stored = false;
+            let mut current = None;
+            for step in 0..=3 {
+                if step == store {
+                    let stale = backend
+                        .store_snapshots(&[StoreSnapshotsItem {
+                            vm_id: &vm_id,
+                            generation: old.generation,
+                            snapshot: &[1],
+                        }])
+                        .await
+                        .unwrap();
+                    old_stored = !stale.contains(&vm_id);
+                    assert_eq!(old_stored, store == 0);
+                }
+                if step == ack && old_stored {
+                    backend
+                        .ack_completions(nev![key(1)].as_nonempty_slice())
+                        .await
+                        .unwrap();
+                }
+                match step {
+                    0 => current = Some(backend.load_for_revive(&vm_id).await.unwrap()),
+                    1 => {
+                        let revived = current.as_ref().unwrap();
+                        // B receives only result 2. It must carry forward whatever A committed.
+                        let snapshot: &[u8] = if revived.snapshot == [1] {
+                            &[1, 2]
+                        } else {
+                            &[2]
+                        };
+                        let stale = backend
+                            .store_snapshots(&[StoreSnapshotsItem {
+                                vm_id: &vm_id,
+                                generation: revived.generation,
+                                snapshot,
+                            }])
+                            .await
+                            .unwrap();
+                        assert!(stale.is_empty());
+                    }
+                    2 => backend
+                        .ack_completions(nev![key(2)].as_nonempty_slice())
+                        .await
+                        .unwrap(),
+                    _ => {}
+                }
+            }
+            let recovered = backend.load_for_revive(&vm_id).await.unwrap();
+            let pending = backend
+                .poll_completions(nev![key(1), key(2)].as_nonempty_slice())
+                .await
+                .unwrap();
+            assert_eq!(pending.len(), usize::from(!old_stored));
+            for result in &results {
+                assert!(
+                    recovered.snapshot.contains(&result.execution_result[0])
+                        || pending.contains(result),
+                    "lost {result:?} after store={store}, ack={ack}, recovered={recovered:?}, pending={pending:?}"
+                );
+            }
+        }
+    }
+}
+
+#[serial(postgres)]
+#[tokio::test]
+async fn blocked_store_checks_the_generation_after_revival_commits() {
+    let backend = setup_backend().await;
+    let (vm_id, _) = register_test_vm(&backend).await;
+    let old = backend.load_for_revive(&vm_id).await.unwrap();
+    let (hold, revive) = deadlock::stage_revival(&backend, vm_id).await;
+    let writer = backend.clone();
+    let store = tokio::spawn(async move {
+        writer
+            .store_snapshots(&[StoreSnapshotsItem {
+                vm_id: &vm_id,
+                generation: old.generation,
+                snapshot: b"obsolete",
+            }])
+            .await
+            .unwrap()
+    });
+    deadlock::wait_until_lock_blocked(backend.pool(), "%SET snapshot = b.snapshot%").await;
+    hold.rollback().await.unwrap();
+    let current = revive.await.unwrap();
+    assert!(store.await.unwrap().contains(&vm_id));
+    assert_eq!(
+        backend.load_for_revive(&vm_id).await.unwrap().snapshot,
+        current.snapshot
+    );
+}
+
+#[serial(postgres)]
+#[tokio::test]
+async fn only_the_current_driver_succeeds_in_a_shared_snapshot_batch() {
+    use waymark_state_vm_runtimes::{SnapshotBatchError, snapshot_batcher};
+
+    let backend = setup_backend().await;
+    let (vm_id, _) = register_test_vm(&backend).await;
+    let (other, _) = register_test_vm(&backend).await;
+    let old = backend.load_for_revive(&vm_id).await.unwrap();
+    let current = backend.load_for_revive(&vm_id).await.unwrap();
+    let stale = backend.load_for_revive(&other).await.unwrap();
+    backend.load_for_revive(&other).await.unwrap();
+    let (batcher, run) = snapshot_batcher(
+        std::sync::Arc::new(backend.clone()),
+        waymark_batcher::Policy {
+            max_batch: 4.try_into().unwrap(),
+            max_delay: std::time::Duration::from_secs(1).try_into().unwrap(),
+        },
+        std::future::pending(),
+    );
+    let task = tokio::spawn(run);
+    // One stale snapshot reaches Postgres, two are superseded in the batcher.
+    let (early, winner, late, rejected) = tokio::join!(
+        biased;
+        batcher.submit((vm_id, old.generation, vec![1])),
+        batcher.submit((vm_id, current.generation, vec![2])),
+        batcher.submit((vm_id, old.generation, vec![3])),
+        batcher.submit((other, stale.generation, vec![4])),
+    );
+    drop(batcher);
+    task.await.unwrap();
+    winner.unwrap().unwrap();
+    for outcome in [early, late, rejected] {
+        assert!(matches!(
+            outcome.unwrap(),
+            Err(SnapshotBatchError::Superseded)
+        ));
+    }
+    assert_eq!(backend.load_for_revive(&vm_id).await.unwrap().snapshot, [2]);
+    assert_eq!(
+        backend.load_for_revive(&other).await.unwrap().snapshot,
+        TEST_VM_SNAPSHOT
+    );
+}
 
 #[serial(postgres)]
 #[tokio::test]
@@ -23,6 +198,7 @@ async fn store_and_load_snapshot_happy_path() {
         &backend,
         &[waymark_state_vm_runtimes_backend::StoreSnapshotsItem {
             vm_id: &vm_id,
+            generation: payload.generation,
             snapshot: updated_snapshot,
         }],
     )
@@ -52,14 +228,17 @@ async fn store_snapshots_multi_item_batch_updates_each_vm() {
         &[
             waymark_state_vm_runtimes_backend::StoreSnapshotsItem {
                 vm_id: &vm_a,
+                generation: 0,
                 snapshot: b"snapshot-a",
             },
             waymark_state_vm_runtimes_backend::StoreSnapshotsItem {
                 vm_id: &vm_b,
+                generation: 0,
                 snapshot: b"snapshot-b",
             },
             waymark_state_vm_runtimes_backend::StoreSnapshotsItem {
                 vm_id: &unregistered,
+                generation: 0,
                 snapshot: b"snapshot-lost",
             },
         ],
@@ -102,6 +281,7 @@ async fn store_snapshots_before_register_is_a_noop() {
         &backend,
         &[waymark_state_vm_runtimes_backend::StoreSnapshotsItem {
             vm_id: &vm_id,
+            generation: 0,
             snapshot: b"data",
         }],
     )
@@ -196,10 +376,12 @@ async fn store_against_store_across_a_staged_row(leader_first: bool) {
                 &[
                     waymark_state_vm_runtimes_backend::StoreSnapshotsItem {
                         vm_id: &order[0],
+                        generation: 0,
                         snapshot: b"stored",
                     },
                     waymark_state_vm_runtimes_backend::StoreSnapshotsItem {
                         vm_id: &order[1],
+                        generation: 0,
                         snapshot: b"stored",
                     },
                 ],

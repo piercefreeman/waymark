@@ -284,7 +284,7 @@ where
             .map_err(SpawningError::Load)?;
 
 
-        let waymark_state_vm_runtimes_backend::RevivePayload { snapshot, executable_id } = revive_payload;
+        let waymark_state_vm_runtimes_backend::RevivePayload { snapshot, executable_id, generation } = revive_payload;
 
         let executable_handle = self
             .executable_provider
@@ -308,6 +308,7 @@ where
 
         let snapshotter = snapshot_adapter::SnapshotAdapter {
             vm_id: key.clone(),
+            generation,
             batcher: self.snapshot_batcher.clone(),
         };
 
@@ -319,7 +320,7 @@ where
         let spawned = spawner::spawn(
             Arc::clone(&self.codec),
             runtime,
-            self.effector_provider.provide_effector(key),
+            self.effector_provider.provide_effector(key, generation),
             snapshotter,
             hooks,
             vec![Box::new(executable_handle)],

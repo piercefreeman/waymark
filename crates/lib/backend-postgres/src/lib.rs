@@ -25,6 +25,8 @@
 mod action_call_completions;
 mod action_call_requests;
 mod macros;
+#[cfg(test)]
+mod recovery;
 pub mod reset;
 mod scheduler;
 mod sleep_requests;

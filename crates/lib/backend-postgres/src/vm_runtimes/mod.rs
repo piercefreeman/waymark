@@ -28,7 +28,7 @@ impl waymark_state_vm_runtimes_backend::StoreSnapshots for PostgresBackend {
     async fn store_snapshots<'a>(
         &'a self,
         snapshots: &'a [waymark_state_vm_runtimes_backend::StoreSnapshotsItem<'a, InstanceId>],
-    ) -> Result<(), Self::Error> {
+    ) -> Result<std::collections::HashSet<InstanceId>, Self::Error> {
         Self::count_query(&self.query_counts, "update:vm_runtime_snapshots_snapshot");
         Self::count_batch_size(
             &self.batch_size_counts,
@@ -37,46 +37,46 @@ impl waymark_state_vm_runtimes_backend::StoreSnapshots for PostgresBackend {
         );
 
         let mut vm_ids = Vec::with_capacity(snapshots.len());
+        let mut generations = Vec::with_capacity(snapshots.len());
         let mut blobs: Vec<&[u8]> = Vec::with_capacity(snapshots.len());
         for item in snapshots {
             vm_ids.push(*item.vm_id);
+            generations.push(item.generation);
             blobs.push(item.snapshot);
         }
 
-        // Missing rows (VM already completed/deleted) simply match nothing —
-        // a benign no-op, so `rows_affected` is not inspected.
-        sqlx::query(
+        // Check the generation on the locked row, including when we waited
+        // for a concurrent revival. Only stale writers need a response row.
+        let stale = sqlx::query_scalar(
             r#"
-            -- Canonical lock order (see the renewal statement in
-            -- action_call_requests): overlapping snapshot writes are only
-            -- reachable cross-node in the post-steal dual-ownership
-            -- window, but the day a batched snapshot delete lands this
-            -- table gains a second multi-row writer — locked in primary
-            -- key order now so that day needs no retrofit.
             WITH locked AS MATERIALIZED (
-                SELECT s.vm_id
+                SELECT s.vm_id, s.generation = b.generation AS current_generation
                 FROM vm_runtime_snapshots s
-                JOIN UNNEST($1::uuid[]) AS b(vm_id) ON s.vm_id = b.vm_id
+                JOIN UNNEST($1::uuid[], $3::bigint[]) AS b(vm_id, generation)
+                    ON s.vm_id = b.vm_id
                 ORDER BY s.vm_id
                 FOR UPDATE OF s
+            ), stored AS (
+                UPDATE vm_runtime_snapshots AS s
+                SET snapshot = b.snapshot, updated_at = NOW()
+                FROM UNNEST($1::uuid[], $2::bytea[]) AS b(vm_id, snapshot)
+                JOIN locked l ON l.vm_id = b.vm_id
+                WHERE s.vm_id = b.vm_id AND l.current_generation
             )
-            UPDATE vm_runtime_snapshots AS s
-            SET snapshot = b.snapshot, updated_at = NOW()
-            FROM UNNEST($1::uuid[], $2::bytea[]) AS b(vm_id, snapshot)
-            JOIN locked l ON l.vm_id = b.vm_id
-            WHERE s.vm_id = b.vm_id
+            SELECT vm_id FROM locked WHERE NOT current_generation
             "#,
         )
         .bind(&vm_ids)
         .bind(&blobs)
-        .execute(&self.pool)
+        .bind(&generations)
+        .fetch_all(&self.pool)
         .timed(crate::query_timing_histogram!(
             "update:vm_runtime_snapshots_snapshot"
         ))
         .await
         .map_err(error::StoreSnapshotsError::Sqlx)?;
 
-        Ok(())
+        Ok(stale.into_iter().collect())
     }
 }
 
@@ -90,18 +90,19 @@ impl waymark_state_vm_runtimes_backend::LoadForRevive for PostgresBackend {
         vm_id: &'a InstanceId,
     ) -> Result<waymark_state_vm_runtimes_backend::RevivePayload<WorkflowVersionId>, Self::Error>
     {
-        Self::count_query(&self.query_counts, "select:vm_runtime_snapshots_for_revive");
+        Self::count_query(&self.query_counts, "update:vm_runtime_snapshots_for_revive");
         let row = sqlx::query(
             r#"
-            SELECT snapshot, executable_id
-            FROM vm_runtime_snapshots
+            UPDATE vm_runtime_snapshots
+            SET generation = nextval('vm_runtime_generation')
             WHERE vm_id = $1
+            RETURNING snapshot, executable_id, generation
             "#,
         )
         .bind(vm_id)
         .fetch_optional(&self.pool)
         .timed(crate::query_timing_histogram!(
-            "select:vm_runtime_snapshots_for_revive"
+            "update:vm_runtime_snapshots_for_revive"
         ))
         .await
         .map_err(error::LoadForReviveError::Sqlx)?
@@ -111,6 +112,7 @@ impl waymark_state_vm_runtimes_backend::LoadForRevive for PostgresBackend {
         let executable_id: WorkflowVersionId = row.get("executable_id");
 
         Ok(waymark_state_vm_runtimes_backend::RevivePayload {
+            generation: row.get("generation"),
             snapshot,
             executable_id,
         })

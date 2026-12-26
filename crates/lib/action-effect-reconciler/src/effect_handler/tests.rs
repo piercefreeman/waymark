@@ -31,6 +31,7 @@ fn harness() -> Harness {
     let requester = CapturingRequester::default();
     let (recheck_tx, recheck) = recheck::new();
     let handler = EffectHandler {
+        generation: 0,
         recorder: spawn_recorder(&backend, &tracker),
         codec: RmpCodec,
         vm_id: 42u64,
@@ -130,6 +131,27 @@ async fn replayed_effect_is_not_delivered_again() {
 }
 
 #[tokio::test]
+async fn superseded_driver_stops_before_worker_delivery() {
+    let mut h = harness();
+    h.handler.generation = 1;
+    let outcome = h
+        .handler
+        .request_action(
+            EffectNumber(3),
+            PromiseStateId::from_raw(11),
+            action_ref("greet"),
+            vec![1i64],
+        )
+        .await;
+    assert!(matches!(
+        outcome,
+        Err(Error::Record(RecordingError::Superseded))
+    ));
+    assert!(h.requester.requests.lock().unwrap().is_empty());
+    assert!(h.backend.rows.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn divergent_payload_is_fatal() {
     let mut h = harness();
 
@@ -222,6 +244,7 @@ async fn delivery_failure_leaves_the_row_recorded_and_up_for_unlocking() {
     let backend = Arc::new(MockBackend::default());
     let tracker = shared_tracker();
     let mut handler: TestEffectHandler<FailingRequester> = EffectHandler {
+        generation: 0,
         recorder: spawn_recorder(&backend, &tracker),
         codec: RmpCodec,
         vm_id: 42u64,

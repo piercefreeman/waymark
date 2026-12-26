@@ -8,7 +8,9 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use nonempty_collections::{NESlice, NEVec};
 use waymark_action_effect_reconciler_backend::lock_action_call_requests::PerVmActionCallRequestLockingOutcome;
-use waymark_action_effect_reconciler_backend::record_action_call_requests::RecordingSuccess;
+use waymark_action_effect_reconciler_backend::record_action_call_requests::{
+    RecordingStatus, Submission,
+};
 use waymark_action_effect_reconciler_backend::renew_action_call_request_locks::{
     ActionCallRequestLockRenewal, ActionCallRequestLockRenewalStatus,
 };
@@ -107,8 +109,8 @@ impl waymark_action_effect_reconciler_backend::RecordActionCallRequests for Mock
         // it onto a store clock, so the baseline instant goes unused.
         _now: chrono::DateTime<chrono::Utc>,
         lock: TestLock,
-        records: NESlice<'_, ActionCallRequestRecord<TestVmId>>,
-    ) -> Result<RecordingSuccess<TestVmId>, MockRecordError> {
+        records: NESlice<'_, Submission<TestVmId>>,
+    ) -> Result<NEVec<RecordingStatus>, MockRecordError> {
         {
             let mut fail_records = self.fail_records.lock().unwrap();
             if *fail_records > 0 {
@@ -118,15 +120,21 @@ impl waymark_action_effect_reconciler_backend::RecordActionCallRequests for Mock
         }
 
         let mut rows = self.rows.lock().unwrap();
-        let mut already_recorded = Vec::new();
+        let mut statuses = Vec::new();
         let mut divergent = Vec::new();
-        for record in records.iter() {
+        for submission in records.iter() {
+            if submission.generation != 0 {
+                statuses.push(RecordingStatus::Superseded);
+                continue;
+            }
+            let record = &submission.record;
             let key = ActionCallRequestKey {
                 vm_id: record.vm_id,
                 promise_state_id: record.promise_state_id,
             };
             match rows.get(&key) {
                 None => {
+                    statuses.push(RecordingStatus::Recorded);
                     rows.insert(
                         key,
                         MockRow {
@@ -142,7 +150,7 @@ impl waymark_action_effect_reconciler_backend::RecordActionCallRequests for Mock
                     if existing.effect_number == record.effect_number
                         && existing.request == record.request
                     {
-                        already_recorded.push(key);
+                        statuses.push(RecordingStatus::AlreadyRecorded);
                     } else {
                         divergent.push(key);
                     }
@@ -162,10 +170,7 @@ impl waymark_action_effect_reconciler_backend::RecordActionCallRequests for Mock
             }
         }
 
-        Ok(match NEVec::try_from_vec(already_recorded) {
-            Some(keys) => RecordingSuccess::SomeAlreadyRecorded(keys),
-            None => RecordingSuccess::AllRecorded,
-        })
+        Ok(NEVec::try_from_vec(statuses).unwrap())
     }
 }
 

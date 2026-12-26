@@ -2,8 +2,10 @@ use chrono::{Duration, Utc};
 use nonempty_collections::{IntoNonEmptyIterator as _, NEVec, NonEmptyIterator as _, nev};
 use serial_test::serial;
 use waymark_action_completions_reconciler_backend::{CompletionRecord, RecordCompletions as _};
-use waymark_action_effect_reconciler_backend::record_action_call_requests;
 use waymark_action_effect_reconciler_backend::record_action_call_requests::Error as _;
+use waymark_action_effect_reconciler_backend::record_action_call_requests::{
+    RecordingStatus, Submission,
+};
 use waymark_action_effect_reconciler_backend::renew_action_call_request_locks::ActionCallRequestLockRenewalStatus;
 use waymark_action_effect_reconciler_backend::{
     ActionCallRequestKey, ActionCallRequestLock, ActionCallRequestLockId, ActionCallRequestRecord,
@@ -11,6 +13,7 @@ use waymark_action_effect_reconciler_backend::{
     UnlockActionCallRequests as _,
 };
 use waymark_ids::InstanceId;
+use waymark_state_vm_runtimes_backend::LoadForRevive as _;
 use waymark_vm_runtime_effect::EffectNumber;
 use waymark_vm_runtime_promise_core::PromiseStateId;
 
@@ -24,12 +27,15 @@ fn record(
     promise: usize,
     effect: usize,
     request: &[u8],
-) -> ActionCallRequestRecord<InstanceId> {
-    ActionCallRequestRecord {
-        vm_id,
-        promise_state_id: PromiseStateId::from_raw(promise),
-        effect_number: EffectNumber(effect),
-        request: request.to_vec(),
+) -> Submission<InstanceId> {
+    Submission {
+        generation: 0,
+        record: ActionCallRequestRecord {
+            vm_id,
+            promise_state_id: PromiseStateId::from_raw(promise),
+            effect_number: EffectNumber(effect),
+            request: request.to_vec(),
+        },
     }
 }
 
@@ -76,9 +82,72 @@ fn lock_id(
 
 #[serial(postgres)]
 #[tokio::test]
+async fn shared_request_key_only_authorizes_the_current_submission_once() {
+    let backend = setup_backend().await;
+    let (vm, _) = register_test_vm(&backend).await;
+    let current = backend.load_for_revive(&vm).await.unwrap();
+    let stale = record(vm, 1, 10, b"obsolete");
+    let fresh = Submission {
+        generation: current.generation,
+        ..record(vm, 1, 10, b"current")
+    };
+    let submissions = nev![stale.clone(), fresh.clone(), stale, fresh];
+    let decisions = backend
+        .record_action_call_requests(
+            Utc::now(),
+            live_lock(uuid::Uuid::new_v4()),
+            submissions.as_nonempty_slice(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        decisions,
+        nev![
+            RecordingStatus::Superseded,
+            RecordingStatus::Recorded,
+            RecordingStatus::Superseded,
+            RecordingStatus::AlreadyRecorded,
+        ]
+    );
+}
+
+/// A request statement can start before revival and resume after it. Stage
+/// both on a row lock so a check against the statement's old snapshot fails.
+#[serial(postgres)]
+#[tokio::test]
+async fn request_waiting_behind_revival_cannot_insert() {
+    let backend = setup_backend().await;
+    let (vm, _) = register_test_vm(&backend).await;
+    let (hold, revive) = deadlock::stage_revival(&backend, vm).await;
+    let recorder = backend.clone();
+    let record = tokio::spawn(async move {
+        recorder
+            .record_action_call_requests(
+                Utc::now(),
+                live_lock(uuid::Uuid::new_v4()),
+                nev![record(vm, 1, 10, b"delayed")].as_nonempty_slice(),
+            )
+            .await
+            .unwrap()
+    });
+    deadlock::wait_until_lock_blocked(backend.pool(), "%INSERT INTO action_call_requests%").await;
+    hold.rollback().await.unwrap();
+    revive.await.unwrap();
+    assert_eq!(record.await.unwrap(), nev![RecordingStatus::Superseded]);
+    let pending: bool =
+        sqlx::query_scalar("SELECT EXISTS(SELECT FROM action_call_requests WHERE vm_id = $1)")
+            .bind(vm)
+            .fetch_one(backend.pool())
+            .await
+            .unwrap();
+    assert!(!pending);
+}
+
+#[serial(postgres)]
+#[tokio::test]
 async fn record_fresh_then_identical_replay() {
     let backend = setup_backend().await;
-    let vm = InstanceId::new_uuid_v4();
+    let (vm, _) = register_test_vm(&backend).await;
     let owner = uuid::Uuid::new_v4();
 
     let records = nev![record(vm, 1, 10, b"call-1"), record(vm, 2, 11, b"call-2")];
@@ -89,7 +158,7 @@ async fn record_fresh_then_identical_replay() {
         .expect("fresh record");
     assert_eq!(
         success,
-        record_action_call_requests::RecordingSuccess::AllRecorded
+        nev![RecordingStatus::Recorded, RecordingStatus::Recorded]
     );
 
     // A replayed effect re-inserts byte-identical rows: idempotently
@@ -103,10 +172,7 @@ async fn record_fresh_then_identical_replay() {
         )
         .await
         .expect("replayed record");
-    assert_eq!(
-        success,
-        record_action_call_requests::RecordingSuccess::SomeAlreadyRecorded(nev![key(vm, 1)])
-    );
+    assert_eq!(success, nev![RecordingStatus::AlreadyRecorded]);
 
     // Untouched includes the lock: the original owner still renews.
     let statuses = backend
@@ -129,7 +195,7 @@ async fn record_fresh_then_identical_replay() {
 #[tokio::test]
 async fn record_divergent_payload_fails_loudly() {
     let backend = setup_backend().await;
-    let vm = InstanceId::new_uuid_v4();
+    let (vm, _) = register_test_vm(&backend).await;
 
     let records = nev![record(vm, 1, 10, b"original")];
     backend
@@ -159,7 +225,7 @@ async fn record_divergent_payload_fails_loudly() {
     );
     assert_eq!(
         error.kind(),
-        record_action_call_requests::ErrorKind::DivergentPayload
+        waymark_action_effect_reconciler_backend::record_action_call_requests::ErrorKind::DivergentPayload
     );
 
     // A diverging effect number alone is the same violation.
@@ -179,7 +245,7 @@ async fn record_divergent_payload_fails_loudly() {
 #[tokio::test]
 async fn lock_vm_takes_expired_and_reports_foreign() {
     let backend = setup_backend().await;
-    let vm = InstanceId::new_uuid_v4();
+    let (vm, _) = register_test_vm(&backend).await;
     let dead_owner = uuid::Uuid::new_v4();
     let live_owner = uuid::Uuid::new_v4();
     let reviver = uuid::Uuid::new_v4();
@@ -222,7 +288,10 @@ async fn lock_vm_takes_expired_and_reports_foreign() {
     assert_eq!(outcomes.len().get(), 2);
     assert_eq!(outcomes[0].vm_id, vm);
     assert_eq!(outcomes[0].locked.len(), 1);
-    assert_eq!(outcomes[0].locked[0], record(vm, 1, 10, b"expired-call"));
+    assert_eq!(
+        outcomes[0].locked[0],
+        record(vm, 1, 10, b"expired-call").record
+    );
     assert_eq!(outcomes[0].held_elsewhere, vec![key(vm, 2)]);
     assert_eq!(outcomes[0].held_by_this_owner, vec![lock_id(vm, 3, 1)]);
 
@@ -236,7 +305,7 @@ async fn lock_vm_takes_expired_and_reports_foreign() {
 #[tokio::test]
 async fn renew_reports_per_key_status() {
     let backend = setup_backend().await;
-    let vm = InstanceId::new_uuid_v4();
+    let (vm, _) = register_test_vm(&backend).await;
     let owner = uuid::Uuid::new_v4();
     let other = uuid::Uuid::new_v4();
 
@@ -303,7 +372,7 @@ async fn renew_reports_per_key_status() {
 #[tokio::test]
 async fn renew_racing_a_row_removal_reports_missing() {
     let backend = setup_backend().await;
-    let vm = InstanceId::new_uuid_v4();
+    let (vm, _) = register_test_vm(&backend).await;
     let owner = uuid::Uuid::new_v4();
 
     let records = nev![record(vm, 1, 10, b"racing")];
@@ -351,7 +420,7 @@ async fn renew_racing_a_row_removal_reports_missing() {
 #[tokio::test]
 async fn unlock_releases_own_locks_only() {
     let backend = setup_backend().await;
-    let vm = InstanceId::new_uuid_v4();
+    let (vm, _) = register_test_vm(&backend).await;
     let owner = uuid::Uuid::new_v4();
     let other = uuid::Uuid::new_v4();
 
@@ -397,7 +466,7 @@ async fn unlock_releases_own_locks_only() {
         .await
         .expect("lock vm requests");
     assert_eq!(outcomes[0].locked.len(), 1);
-    assert_eq!(outcomes[0].locked[0], record(vm, 1, 10, b"mine"));
+    assert_eq!(outcomes[0].locked[0], record(vm, 1, 10, b"mine").record);
     let mut held_elsewhere = outcomes[0].held_elsewhere.clone();
     held_elsewhere.sort_by_key(|key| key.promise_state_id);
     assert_eq!(held_elsewhere, vec![key(vm, 2), key(vm, 3)]);
@@ -408,7 +477,7 @@ async fn unlock_releases_own_locks_only() {
 #[tokio::test]
 async fn recording_a_completion_removes_the_request() {
     let backend = setup_backend().await;
-    let vm = InstanceId::new_uuid_v4();
+    let (vm, _) = register_test_vm(&backend).await;
     let owner = uuid::Uuid::new_v4();
 
     let requests = nev![record(vm, 1, 10, b"call-1"), record(vm, 2, 11, b"call-2")];
@@ -429,6 +498,29 @@ async fn recording_a_completion_removes_the_request() {
         .record_completions(completions.as_nonempty_slice())
         .await
         .expect("record completion");
+
+    // Replay from before dispatch, while the completion still awaits acknowledgement.
+    let replay = backend
+        .record_action_call_requests(
+            Utc::now(),
+            live_lock(uuid::Uuid::new_v4()),
+            nev![record(vm, 1, 10, b"call-1"), record(vm, 3, 12, b"call-3")].as_nonempty_slice(),
+        )
+        .await
+        .expect("replay completed request");
+    assert_eq!(
+        replay,
+        nev![RecordingStatus::AlreadyRecorded, RecordingStatus::Recorded]
+    );
+
+    let divergent = backend
+        .record_action_call_requests(
+            Utc::now(),
+            live_lock(owner),
+            nev![record(vm, 1, 99, b"call-1")].as_nonempty_slice(),
+        )
+        .await;
+    assert!(matches!(divergent, Err(RecordError::DivergentPayload(_))));
 
     let statuses = backend
         .renew_action_call_request_locks(
@@ -532,7 +624,7 @@ async fn complete_and_renew_across_a_staged_row(completion_order: [usize; 2]) {
     let renewal_order = [completion_order[1], completion_order[0]];
 
     let backend = setup_backend().await;
-    let vm = InstanceId::new_uuid_v4();
+    let (vm, _) = register_test_vm(&backend).await;
     let owner = uuid::Uuid::new_v4();
 
     let records = nev![record(vm, 1, 10, b"call-1"), record(vm, 2, 11, b"call-2")];
@@ -637,7 +729,7 @@ async fn concurrent_completion_and_renewal_batches_do_not_deadlock() {
 #[tokio::test]
 async fn record_batch_inserts_in_primary_key_order() {
     let backend = setup_backend().await;
-    let vm = InstanceId::new_uuid_v4();
+    let (vm, _) = register_test_vm(&backend).await;
 
     let records = nev![
         record(vm, 2, 11, b"call-2"),
@@ -686,7 +778,7 @@ async fn record_batch_inserts_in_primary_key_order() {
 #[tokio::test]
 async fn undisciplined_writers_still_deadlock_premise_canary() {
     let backend = setup_backend().await;
-    let vm = InstanceId::new_uuid_v4();
+    let (vm, _) = register_test_vm(&backend).await;
     let owner = uuid::Uuid::new_v4();
 
     let records = nev![record(vm, 1, 10, b"call-1"), record(vm, 2, 11, b"call-2")];

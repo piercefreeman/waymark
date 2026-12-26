@@ -21,11 +21,14 @@ pub struct StoreSnapshotsItem<'a, VmId> {
     /// The VM whose snapshot this is.
     pub vm_id: &'a VmId,
 
+    /// The generation returned by the driver's revival.
+    pub generation: i64,
+
     /// The serialized snapshot bytes.
     pub snapshot: &'a [u8],
 }
 
-// Both fields are references, so the item is copyable for any `VmId` — no
+// The VM id is borrowed, so the item is copyable for any `VmId` — no
 // `VmId: Copy`/`Clone` bound, unlike what `derive` would impose.
 impl<VmId> Clone for StoreSnapshotsItem<'_, VmId> {
     fn clone(&self) -> Self {
@@ -42,18 +45,22 @@ pub trait StoreSnapshots: HasVmId {
 
     /// Persist the given snapshots in one batch.
     ///
-    /// A VM whose row is gone (already completed or deleted) is a benign
-    /// no-op; the batch as a whole succeeds or fails.
+    /// Return the ids rejected because a newer driver revived the VM.
+    /// Their settlements must remain unacknowledged. A completed or
+    /// deleted VM is still a benign no-op.
     fn store_snapshots<'a>(
         &'a self,
         snapshots: &'a [StoreSnapshotsItem<'a, Self::VmId>],
-    ) -> impl Future<Output = Result<(), Self::Error>> + Send + 'a;
+    ) -> impl Future<Output = Result<std::collections::HashSet<Self::VmId>, Self::Error>> + Send + 'a;
 }
 
 /// Payload returned by [`LoadForRevive`], containing both the serialized
 /// snapshot and the id of the executable needed to revive the VM.
 #[derive(Debug, Clone)]
 pub struct RevivePayload<ExecutableId> {
+    /// Exclusive write generation for the driver revived from this snapshot.
+    pub generation: i64,
+
     /// The serialized VM runtime snapshot.
     pub snapshot: Vec<u8>,
 
@@ -67,8 +74,7 @@ pub trait LoadForRevive: HasVmId + HasExecutableId {
     /// Error type for load operations.
     type Error: std::fmt::Debug;
 
-    /// Load a previously-stored snapshot for the given VM, returning both
-    /// the snapshot bytes and the id of the executable needed to revive it.
+    /// Atomically read the latest snapshot and invalidate all prior writers.
     fn load_for_revive<'a>(
         &'a self,
         vm_id: &'a Self::VmId,

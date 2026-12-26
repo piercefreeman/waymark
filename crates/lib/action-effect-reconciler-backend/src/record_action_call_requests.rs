@@ -3,9 +3,17 @@
 use nonempty_collections::{NESlice, NEVec};
 
 use super::common::{
-    ActionCallRequestKey, ActionCallRequestLockFor, ActionCallRequestRecord, HasLockOwnerId,
-    HasTimestamp, HasVmId,
+    ActionCallRequestLockFor, ActionCallRequestRecord, HasLockOwnerId, HasTimestamp, HasVmId,
 };
+
+/// A request submitted by a particular revival. Adoption only needs the stored record.
+#[derive(Debug, Clone)]
+pub struct Submission<VmId> {
+    /// The generation from the snapshot this driver revived.
+    pub generation: i64,
+    /// The action-call request to record.
+    pub record: ActionCallRequestRecord<VmId>,
+}
 
 /// Backend capability for durably recording action-call requests.
 pub trait RecordActionCallRequests: HasVmId + HasLockOwnerId + HasTimestamp {
@@ -14,6 +22,8 @@ pub trait RecordActionCallRequests: HasVmId + HasLockOwnerId + HasTimestamp {
 
     /// Durably record a batch of requests, born locked with `lock`.
     ///
+    /// Return one status per submission in input order. Only the current
+    /// generation may insert, even after a previous completion was acknowledged.
     /// Freshly inserted rows are owned by `lock.owner` until
     /// `lock.expires_at`; the caller is expected to deliver exactly those
     /// calls to its local worker pool.
@@ -27,36 +37,40 @@ pub trait RecordActionCallRequests: HasVmId + HasLockOwnerId + HasTimestamp {
     /// Recording is idempotent per key: a record whose key already exists
     /// with a byte-identical payload is silently accepted, its row is left
     /// **untouched** (including its lock), and the key is reported via
-    /// [`RecordingSuccess::SomeAlreadyRecorded`] — the caller must NOT
+    /// [`RecordingStatus::AlreadyRecorded`] — the caller must NOT
     /// deliver those calls (an existing row means the VM is replaying a
     /// previously emitted effect, and what becomes of the existing row was
     /// already decided when it was recorded or relocked).
+    ///
+    /// A durable completion for the same key and effect also counts as
+    /// already recorded. Replay must not dispatch a call with a known result.
     ///
     /// A record whose key exists with a **different payload** violates
     /// replay determinism (VM replay or codec nondeterminism) and must
     /// fail with [`ErrorKind::DivergentPayload`] — a data-integrity bug
     /// that must never be retried, unlike [`ErrorKind::Internal`]
     /// failures which are retryable.  When such an error is returned,
-    /// every record not named in it has already been durably recorded —
-    /// callers need not (and must not) retry the batch.
+    /// fresh records from current drivers have already been durably
+    /// recorded. Callers must not retry the batch.
     fn record_action_call_requests<'a>(
         &'a self,
         now: Self::Timestamp,
         lock: ActionCallRequestLockFor<Self>,
-        records: NESlice<'a, ActionCallRequestRecord<Self::VmId>>,
-    ) -> impl Future<Output = Result<RecordingSuccess<Self::VmId>, Self::Error>> + Send + 'a;
+        records: NESlice<'a, Submission<Self::VmId>>,
+    ) -> impl Future<Output = Result<NEVec<RecordingStatus>, Self::Error>> + Send + 'a;
 }
 
-/// The successful outcome of recording a batch of requests.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum RecordingSuccess<VmId> {
-    /// Every record was freshly inserted, born locked with the given lock.
-    AllRecorded,
+/// The decision for one submission, including when different drivers submit the same key.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordingStatus {
+    /// Inserted and locked. Only this status authorizes delivery.
+    Recorded,
 
-    /// The batch was fully processed, but these keys already existed with
-    /// byte-identical payloads and were left untouched.  The caller must
-    /// not deliver the corresponding calls.
-    SomeAlreadyRecorded(NEVec<ActionCallRequestKey<VmId>>),
+    /// A matching request or durable completion already exists.
+    AlreadyRecorded,
+
+    /// The originating driver was replaced or the VM was deleted.
+    Superseded,
 }
 
 /// Classification interface for request-recording errors.

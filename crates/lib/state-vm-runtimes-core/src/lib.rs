@@ -21,8 +21,8 @@ pub trait EffectorProvider {
     /// The effector type produced by this provider.
     type Effector;
 
-    /// Provide an effector for the given VM.
-    fn provide_effector(&self, vm_id: &Self::VmId) -> Self::Effector;
+    /// Bind effects to the same revival as the snapshot writer.
+    fn provide_effector(&self, vm_id: &Self::VmId, generation: i64) -> Self::Effector;
 }
 
 /// Provides the driver hooks for a given VM.
@@ -159,13 +159,13 @@ impl<F, VmId> FnEffectorProvider<F, VmId> {
 
 impl<F, VmId, Effector> EffectorProvider for FnEffectorProvider<F, VmId>
 where
-    F: Fn(&VmId) -> Effector,
+    F: Fn(&VmId, i64) -> Effector,
 {
     type VmId = VmId;
     type Effector = Effector;
 
-    fn provide_effector(&self, vm_id: &Self::VmId) -> Self::Effector {
-        (self.f)(vm_id)
+    fn provide_effector(&self, vm_id: &Self::VmId, generation: i64) -> Self::Effector {
+        (self.f)(vm_id, generation)
     }
 }
 

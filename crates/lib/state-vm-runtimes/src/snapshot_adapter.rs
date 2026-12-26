@@ -7,6 +7,9 @@ pub struct SnapshotAdapter<VmId> {
     /// The VM whose snapshots this adapter persists.
     pub vm_id: VmId,
 
+    /// Write generation assigned when this driver was revived.
+    pub generation: i64,
+
     /// Handle to the shared snapshot batcher.
     pub batcher: SnapshotBatcherHandle<VmId>,
 }
@@ -23,7 +26,7 @@ where
         // persist-before-continue.
         match self
             .batcher
-            .submit((self.vm_id.clone(), data.to_vec()))
+            .submit((self.vm_id.clone(), self.generation, data.to_vec()))
             .await
         {
             Ok(outcome) => outcome,

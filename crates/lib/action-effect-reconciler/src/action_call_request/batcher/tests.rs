@@ -5,6 +5,7 @@ use std::num::NonZeroUsize;
 use std::sync::Arc;
 
 use waymark_action_effect_reconciler_backend::ActionCallRequestRecord;
+use waymark_action_effect_reconciler_backend::record_action_call_requests::Submission;
 use waymark_nonzero_duration::NonZeroDuration;
 use waymark_vm_runtime_effect::EffectNumber;
 use waymark_vm_runtime_promise_core::PromiseStateId;
@@ -13,12 +14,15 @@ use super::{RecorderHandle, RecordingError, RecordingOutcome};
 use crate::action_call_request::locks::Tracker;
 use crate::test_support::{LOCK_OWNER, LOCK_TIME_TO_LIVE, MockBackend, TestKey, shared_tracker};
 
-fn record(vm_id: u64, promise: usize, request: &[u8]) -> ActionCallRequestRecord<u64> {
-    ActionCallRequestRecord {
-        vm_id,
-        promise_state_id: PromiseStateId::from_raw(promise),
-        effect_number: EffectNumber(1),
-        request: request.to_vec(),
+fn record(vm_id: u64, promise: usize, request: &[u8]) -> Submission<u64> {
+    Submission {
+        generation: 0,
+        record: ActionCallRequestRecord {
+            vm_id,
+            promise_state_id: PromiseStateId::from_raw(promise),
+            effect_number: EffectNumber(1),
+            request: request.to_vec(),
+        },
     }
 }
 
