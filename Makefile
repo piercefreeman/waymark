@@ -4,6 +4,15 @@ PY_PROTO_OUT := python/src/waymark/proto
 
 all: build-proto
 
+.PHONY: verify-recovery
+
+# Uses the backend's disposable Postgres test database (tables are truncated).
+verify-recovery:
+	rustfmt --edition 2024 --check crates/lib/backend-postgres/proofs/recovery.rs
+	WAYMARK_VERIFY_RECOVERY=1 cargo test -p waymark-backend-postgres --lib recovery::recovery_protocol -- --exact --nocapture
+	cargo kani -p waymark-vm-driver --lib --output-format terse
+	cargo kani -p waymark-vm-runtime-core --tests --output-format terse
+
 .PHONY: js-deps webapp-build webapp-dev js-lint js-lint-verify
 
 js-deps: node_modules/.package-lock.json

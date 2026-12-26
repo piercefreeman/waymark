@@ -103,6 +103,36 @@ jobs:
       - name: Rust lint (extended)
         run: make rust-lint-extended-verify
 
+  verify-recovery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: waymark
+          POSTGRES_PASSWORD: waymark
+          POSTGRES_DB: waymark
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U waymark"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - uses: Swatinem/rust-cache@v2.8.2
+      - name: Install Kani
+        run: |
+          cargo install --locked kani-verifier --version 0.69.0
+          cargo kani setup
+      - name: Verify recovery with Postgres and Kani
+        run: make verify-recovery
+
   rust-tests:
     runs-on: ubuntu-latest
     needs: rust-lint
