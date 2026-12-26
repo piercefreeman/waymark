@@ -273,18 +273,13 @@ where
                     let data = snapshot_buffer
                         .write_with(|buf| codec.with_serializer(buf, |ser| runtime.snapshot(ser)))
                         .map_err(Error::SnapshotSerialization)?;
-                    persister
-                        .persist_snapshot(&data)
-                        .await
-                        .map_err(Error::SnapshotPersistence)?;
-
-                    hooks.snapshot_persisted(data.len());
-                }
-
-                // Acknowledge all promise settlements.
-                for ack in promise_settlement_acks.drain(..) {
-                    use waymark_vm_driver_core::PromiseSettlementAck as _;
-                    ack.acknowledge_promise_settlement();
+                    snapshot::persist_and_ack(
+                        persister.persist_snapshot(&data),
+                        &mut promise_settlement_acks,
+                        || hooks.snapshot_persisted(data.len()),
+                    )
+                    .await
+                    .map_err(Error::SnapshotPersistence)?;
                 }
 
                 // Then, execute all ready frames until none are left and we suspend
