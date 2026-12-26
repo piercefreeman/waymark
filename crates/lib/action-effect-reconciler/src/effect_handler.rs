@@ -5,6 +5,7 @@ mod tests;
 
 use waymark_action_core::ActionRef;
 use waymark_action_effect_reconciler_backend::ActionCallRequestRecord;
+use waymark_action_effect_reconciler_backend::record_action_call_requests::Submission;
 use waymark_action_runtime_core::ActionCallRequest;
 use waymark_action_runtime_metadata::ActionCallCorrelation;
 use waymark_vm_runtime_effect::EffectNumber;
@@ -24,8 +25,8 @@ pub enum Error<EncodeError, DeliverError> {
     #[error("unable to encode an action-call request payload: {0}")]
     Encode(#[source] EncodeError),
 
-    /// Recording the request failed fatally — the key diverged or the
-    /// batcher is gone.
+    /// Recording failed because the driver was superseded, the key
+    /// diverged or the batcher closed.
     #[error("recording an action-call request: {0}")]
     Record(#[source] RecordingError),
 
@@ -59,6 +60,9 @@ where
 
     /// The VM this handler serves.
     pub vm_id: VmId,
+
+    /// Generation assigned by the snapshot revival.
+    pub generation: i64,
 
     /// The requester delivering calls to the local worker pool.
     pub requester: ActionCallRequester,
@@ -110,7 +114,11 @@ where
             request: blob,
         };
 
-        let outcome = match self.recorder.submit(record).await {
+        let submission = Submission {
+            generation: self.generation,
+            record,
+        };
+        let outcome = match self.recorder.submit(submission).await {
             Ok(Ok(outcome)) => outcome,
             Ok(Err(error)) => return Err(Error::Record(error)),
             Err(waymark_batcher::Closed) => return Err(Error::Record(RecordingError::Closed)),

@@ -8,7 +8,29 @@
 //! and the load-bearing constants (the filler-row count, the wait
 //! deadline) live here so no test copy can drift on its own.
 
-use waymark_ids::InstanceId;
+use waymark_ids::{InstanceId, WorkflowVersionId};
+use waymark_state_vm_runtimes_backend::{LoadForRevive as _, RevivePayload};
+
+/// Queue revival first so a second writer starts with the old generation
+/// but acquires its lock after the new generation commits.
+pub(crate) async fn stage_revival(
+    backend: &crate::PostgresBackend,
+    vm_id: InstanceId,
+) -> (
+    sqlx::Transaction<'static, sqlx::Postgres>,
+    tokio::task::JoinHandle<RevivePayload<WorkflowVersionId>>,
+) {
+    let mut hold = backend.pool().begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM vm_runtime_snapshots WHERE vm_id = $1 FOR UPDATE")
+        .bind(vm_id)
+        .execute(&mut *hold)
+        .await
+        .unwrap();
+    let reviver = backend.clone();
+    let revive = tokio::spawn(async move { reviver.load_for_revive(&vm_id).await.unwrap() });
+    wait_until_lock_blocked(backend.pool(), "%SET generation = nextval%").await;
+    (hold, revive)
+}
 
 /// A trigger-swept table a lock-order choreography stages rows in.
 #[derive(Debug, Clone, Copy)]

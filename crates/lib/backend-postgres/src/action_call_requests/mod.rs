@@ -16,12 +16,14 @@ pub mod error;
 #[cfg(test)]
 mod tests;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{DateTime, Utc};
 use nonempty_collections::{NESlice, NEVec, NonEmptyIterator as _};
 use sqlx::Row;
-use waymark_action_effect_reconciler_backend::record_action_call_requests;
+use waymark_action_effect_reconciler_backend::record_action_call_requests::{
+    RecordingStatus, Submission,
+};
 use waymark_action_effect_reconciler_backend::renew_action_call_request_locks::{
     ActionCallRequestLockRenewal, ActionCallRequestLockRenewalStatus,
 };
@@ -120,13 +122,16 @@ impl waymark_action_effect_reconciler_backend::RecordActionCallRequests for Post
         &self,
         now: DateTime<Utc>,
         lock: ActionCallRequestLock<uuid::Uuid, DateTime<Utc>>,
-        records: NESlice<'_, ActionCallRequestRecord<InstanceId>>,
-    ) -> Result<record_action_call_requests::RecordingSuccess<InstanceId>, Self::Error> {
+        records: NESlice<'_, Submission<InstanceId>>,
+    ) -> Result<NEVec<RecordingStatus>, Self::Error> {
+        let mut generations = Vec::with_capacity(records.len().get());
         let mut vm_ids = Vec::with_capacity(records.len().get());
         let mut promise_state_ids = Vec::with_capacity(records.len().get());
         let mut effect_numbers = Vec::with_capacity(records.len().get());
         let mut requests = Vec::with_capacity(records.len().get());
-        for record in records.iter() {
+        for submission in records.iter() {
+            generations.push(submission.generation);
+            let record = &submission.record;
             vm_ids.push(record.vm_id);
             promise_state_ids.push(
                 i64::try_from(record.promise_state_id.to_raw()).map_err(Self::Error::OutOfRange)?,
@@ -142,31 +147,45 @@ impl waymark_action_effect_reconciler_backend::RecordActionCallRequests for Post
             "insert:action_call_requests",
             vm_ids.len(),
         );
-        let inserted = sqlx::query(
+        let rows = sqlx::query(
             r#"
-            INSERT INTO action_call_requests
-                (vm_id, promise_state_id, effect_number, request,
-                 locked_by, lock_expires_at, lock_nonce)
-            SELECT t.*, $5, NOW() + ($6 * interval '1 microsecond'), $7
-            FROM UNNEST($1::uuid[], $2::bigint[], $3::bigint[], $4::bytea[])
-                AS t(vm_id, promise_state_id, effect_number, request)
-            -- A replay can race the trigger moving a request to completions.
-            -- Inspect both at one statement snapshot. ON CONFLICT alone can
-            -- wait for the trigger's DELETE and then reinsert the request.
-            WHERE NOT EXISTS (
-                SELECT FROM action_call_requests r
-                WHERE (r.vm_id, r.promise_state_id) = (t.vm_id, t.promise_state_id)
-            ) AND NOT EXISTS (
-                SELECT FROM action_call_completions c
-                WHERE (c.vm_id, c.promise_state_id) = (t.vm_id, t.promise_state_id)
+            -- An acknowledgement removes the completion that suppresses a
+            -- replay. Hold the generation stable until the insert commits.
+            WITH locked AS MATERIALIZED (
+                SELECT vm_id, generation
+                FROM vm_runtime_snapshots
+                WHERE vm_id = ANY($1::uuid[])
+                ORDER BY vm_id
+                FOR SHARE
+            ), inserted AS (
+                INSERT INTO action_call_requests
+                    (vm_id, promise_state_id, effect_number, request,
+                     locked_by, lock_expires_at, lock_nonce)
+                SELECT t.vm_id, t.promise_state_id, t.effect_number, t.request,
+                       $5, NOW() + ($6 * interval '1 microsecond'), $7
+                FROM UNNEST($1::uuid[], $2::bigint[], $3::bigint[], $4::bytea[], $8::bigint[])
+                    WITH ORDINALITY AS t(vm_id, promise_state_id, effect_number, request, generation, position)
+                JOIN locked USING (vm_id, generation)
+                -- A replay can race the trigger moving a request to completions.
+                -- Inspect both at one statement snapshot. ON CONFLICT alone can
+                -- wait for the trigger's DELETE and then reinsert the request.
+                WHERE NOT EXISTS (
+                    SELECT FROM action_call_requests r
+                    WHERE (r.vm_id, r.promise_state_id) = (t.vm_id, t.promise_state_id)
+                ) AND NOT EXISTS (
+                    SELECT FROM action_call_completions c
+                    WHERE (c.vm_id, c.promise_state_id) = (t.vm_id, t.promise_state_id)
+                )
+                -- Canonical lock order: replayed keys contend on existing
+                -- rows through the conflict arbiter, so insert in primary
+                -- key order like every other multi-row writer on the
+                -- trigger-swept tables.
+                ORDER BY t.vm_id, t.promise_state_id, t.position
+                ON CONFLICT (vm_id, promise_state_id) DO NOTHING
+                RETURNING vm_id, promise_state_id
             )
-            -- Canonical lock order: replayed keys contend on existing
-            -- rows through the conflict arbiter, so insert in primary
-            -- key order like every other multi-row writer on the
-            -- trigger-swept tables.
-            ORDER BY t.vm_id, t.promise_state_id
-            ON CONFLICT (vm_id, promise_state_id) DO NOTHING
-            RETURNING vm_id, promise_state_id
+            SELECT l.vm_id, l.generation, i.promise_state_id
+            FROM locked l LEFT JOIN inserted i USING (vm_id)
             "#,
         )
         .bind(&vm_ids)
@@ -176,6 +195,7 @@ impl waymark_action_effect_reconciler_backend::RecordActionCallRequests for Post
         .bind(lock.owner)
         .bind(crate::remaining_micros(now, lock.expires_at))
         .bind(nonce_column(lock.nonce))
+        .bind(&generations)
         .fetch_all(&self.pool)
         .timed(crate::query_timing_histogram!(
             "insert:action_call_requests"
@@ -183,44 +203,49 @@ impl waymark_action_effect_reconciler_backend::RecordActionCallRequests for Post
         .await
         .map_err(Self::Error::Sqlx)?;
 
-        // Happy path: everything inserted born-locked, nothing conflicted.
-        if inserted.len() == vm_ids.len() {
-            return Ok(record_action_call_requests::RecordingSuccess::AllRecorded);
+        // The common case needs no per-key maps. A locked VM with no
+        // insertion contributes one row with a null promise id.
+        if rows.len() == vm_ids.len()
+            && rows
+                .iter()
+                .all(|row| row.get::<Option<i64>, _>("promise_state_id").is_some())
+        {
+            return Ok(NEVec::from_elem(RecordingStatus::Recorded, records.len()));
         }
 
-        // Rare path: some keys conflicted with existing rows (a VM replay
-        // re-emitting effects, or an earlier row of this same batch).
-        // Identical rows are idempotently accepted — untouched, including
-        // their locks — and reported so the caller does not deliver them;
-        // a different payload is a data-integrity violation and fails
-        // loudly.  A conflicting row removed between the insert and this
-        // check (its completion got recorded) simply drops out of the
-        // comparison — its outcome is durably known, so not delivering is
-        // correct either way.
-        let inserted_keys: HashSet<(InstanceId, i64)> = inserted
-            .iter()
-            .map(|row| (row.get("vm_id"), row.get("promise_state_id")))
-            .collect();
+        let mut current = HashMap::with_capacity(rows.len());
+        let mut inserted = HashSet::with_capacity(rows.len());
+        for row in rows {
+            let vm_id: InstanceId = row.get("vm_id");
+            current.insert(vm_id, row.get::<i64, _>("generation"));
+            if let Some(promise) = row.get::<Option<i64>, _>("promise_state_id") {
+                inserted.insert((vm_id, promise));
+            }
+        }
 
+        // Two generations can submit the same key in one batch. Only the first
+        // current submission may consume its insertion and dispatch the call.
+        let mut statuses = NEVec::from_elem(RecordingStatus::AlreadyRecorded, records.len());
         let mut conflicted_vm_ids = Vec::new();
         let mut conflicted_promise_state_ids = Vec::new();
         let mut conflicted_effect_numbers = Vec::new();
         let mut conflicted_requests = Vec::new();
-        let mut conflicted_keys = Vec::new();
         for (index, vm_id) in vm_ids.iter().enumerate() {
-            if inserted_keys.contains(&(*vm_id, promise_state_ids[index])) {
+            if current.get(vm_id) != Some(&generations[index]) {
+                statuses[index] = RecordingStatus::Superseded;
+                continue;
+            }
+            if inserted.remove(&(*vm_id, promise_state_ids[index])) {
+                statuses[index] = RecordingStatus::Recorded;
                 continue;
             }
             conflicted_vm_ids.push(*vm_id);
             conflicted_promise_state_ids.push(promise_state_ids[index]);
             conflicted_effect_numbers.push(effect_numbers[index]);
             conflicted_requests.push(requests[index].clone());
-            conflicted_keys.push(ActionCallRequestKey {
-                vm_id: *vm_id,
-                promise_state_id: PromiseStateId::from_raw(
-                    usize::try_from(promise_state_ids[index]).map_err(Self::Error::OutOfRange)?,
-                ),
-            });
+        }
+        if conflicted_vm_ids.is_empty() {
+            return Ok(statuses);
         }
 
         Self::count_query(&self.query_counts, "select:action_call_requests_divergence");
@@ -262,9 +287,7 @@ impl waymark_action_effect_reconciler_backend::RecordActionCallRequests for Post
         if let Some(keys) = NEVec::try_from_vec(divergent_keys) {
             return Err(Self::Error::DivergentPayload(keys));
         }
-        let keys = NEVec::try_from_vec(conflicted_keys)
-            .expect("the happy path returned early, so at least one key conflicted");
-        Ok(record_action_call_requests::RecordingSuccess::SomeAlreadyRecorded(keys))
+        Ok(statuses)
     }
 }
 

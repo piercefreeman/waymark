@@ -27,11 +27,9 @@
 //! is not retried: it is a data-integrity violation fanned to the whole
 //! batch as a fatal [`RecordingError::DivergentPayload`], failing the
 //! awaiting drive loops.
-//! Rows of innocent same-batch VMs were still durably recorded (the
-//! backend inserts everything the divergence error does not refer to),
-//! so adoption reports their calls as lost once the batch lock lapses.
+//! Other fresh requests from current drivers were still recorded, so
+//! adoption reports their calls as lost once the batch lock lapses.
 
-use std::collections::HashSet;
 use std::hash::Hash;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -39,7 +37,7 @@ use std::time::{Duration, Instant};
 use chrono::{DateTime, Utc};
 use nonempty_collections::{NEVec, NonEmptyIterator as _};
 use waymark_action_effect_reconciler_backend::record_action_call_requests::{
-    Error as _, ErrorKind, RecordingSuccess,
+    Error as _, ErrorKind, RecordingStatus, Submission,
 };
 use waymark_action_effect_reconciler_backend::{
     ActionCallRequestKey, ActionCallRequestLockId, ActionCallRequestRecord,
@@ -75,10 +73,13 @@ where
     AlreadyRecorded,
 }
 
-/// Fatal error for a batched recording — either way the awaiting VM's
-/// drive loop cannot continue.
+/// A recording error that stops the awaiting VM's drive loop.
 #[derive(Debug, Clone, Copy, thiserror::Error)]
 pub enum RecordingError {
+    /// A different driver revived this VM before the request was recorded.
+    #[error("action request writer superseded")]
+    Superseded,
+
     /// The key exists with a different payload: replay determinism is
     /// broken.  A data-integrity violation, never retried.
     #[error("a request key already exists with a divergent payload")]
@@ -91,7 +92,7 @@ pub enum RecordingError {
 
 /// Handle for submitting emitted requests to the shared request batcher.
 pub type RecorderHandle<VmId> = waymark_batcher::BatcherHandle<
-    ActionCallRequestRecord<VmId>,
+    Submission<VmId>,
     Result<RecordingOutcome<VmId>, RecordingError>,
 >;
 
@@ -118,7 +119,7 @@ where
 {
     waymark_batcher::write_batcher(
         policy,
-        move |batch: NEVec<ActionCallRequestRecord<Backend::VmId>>| {
+        move |batch: NEVec<Submission<Backend::VmId>>| {
             let backend = Arc::clone(&backend);
             let lock_owner_id = lock_owner_id.clone();
             let tracker = Arc::clone(&tracker);
@@ -151,27 +152,17 @@ where
                         .record_action_call_requests(now, lock, batch.as_nonempty_slice())
                         .await
                     {
-                        Ok(RecordingSuccess::AllRecorded) => {
+                        Ok(statuses) => {
+                            assert_eq!(statuses.len(), batch.len());
                             return batch
                                 .nonempty_iter()
-                                .map(|record| Ok(recorded(record)))
-                                .collect();
-                        }
-                        Ok(RecordingSuccess::SomeAlreadyRecorded(keys)) => {
-                            let already: HashSet<ActionCallRequestKey<Backend::VmId>> =
-                                keys.into_iter().collect();
-                            return batch
-                                .nonempty_iter()
-                                .map(|record| {
-                                    let key = ActionCallRequestKey {
-                                        vm_id: record.vm_id.clone(),
-                                        promise_state_id: record.promise_state_id,
-                                    };
-                                    if already.contains(&key) {
+                                .zip(statuses)
+                                .map(|(submission, status)| match status {
+                                    RecordingStatus::Recorded => Ok(recorded(&submission.record)),
+                                    RecordingStatus::AlreadyRecorded => {
                                         Ok(RecordingOutcome::AlreadyRecorded)
-                                    } else {
-                                        Ok(recorded(record))
                                     }
+                                    RecordingStatus::Superseded => Err(RecordingError::Superseded),
                                 })
                                 .collect();
                         }

@@ -113,17 +113,7 @@ async fn blocked_store_checks_the_generation_after_revival_commits() {
     let backend = setup_backend().await;
     let (vm_id, _) = register_test_vm(&backend).await;
     let old = backend.load_for_revive(&vm_id).await.unwrap();
-    let mut hold = backend.pool().begin().await.unwrap();
-    sqlx::query("SELECT 1 FROM vm_runtime_snapshots WHERE vm_id = $1 FOR UPDATE")
-        .bind(vm_id)
-        .execute(&mut *hold)
-        .await
-        .unwrap();
-
-    // Both statements see the old generation when they start. Queue revival first.
-    let reviver = backend.clone();
-    let revive = tokio::spawn(async move { reviver.load_for_revive(&vm_id).await.unwrap() });
-    deadlock::wait_until_lock_blocked(backend.pool(), "%SET generation = nextval%").await;
+    let (hold, revive) = deadlock::stage_revival(&backend, vm_id).await;
     let writer = backend.clone();
     let store = tokio::spawn(async move {
         writer

@@ -320,7 +320,7 @@ where
         let spawned = spawner::spawn(
             Arc::clone(&self.codec),
             runtime,
-            self.effector_provider.provide_effector(key),
+            self.effector_provider.provide_effector(key, generation),
             snapshotter,
             hooks,
             vec![Box::new(executable_handle)],

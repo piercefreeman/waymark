@@ -466,7 +466,7 @@ pub async fn start<Spawner, Backend, WorkerPoolRequests, WorkerPoolCompletions, 
         let action_call_request_locks_tracker = Arc::clone(&action_call_request_locks_tracker);
         let action_call_request_locker = action_call_request_locker.clone();
         let lost_execution_reporter = lost_execution_reporter.clone();
-        move |vm_id: &<Backend as waymark_state_vm_runtimes_backend::HasVmId>::VmId| {
+        move |vm_id: &<Backend as waymark_state_vm_runtimes_backend::HasVmId>::VmId, generation| {
             let action_call_requester =
                 waymark_action_runtime_worker_pool::WorkerPoolActionRequester::<
                     _,
@@ -483,6 +483,7 @@ pub async fn start<Spawner, Backend, WorkerPoolRequests, WorkerPoolCompletions, 
             let (action_call_request_recheck_tx, action_call_request_recheck_rx) =
                 waymark_action_effect_reconciler::adopting_action_settler::recheck::new();
             let action_handler = waymark_action_effect_reconciler::EffectHandler {
+                generation,
                 recorder: request_recorder.clone(),
                 codec: Arc::clone(&codec),
                 vm_id: *vm_id,
