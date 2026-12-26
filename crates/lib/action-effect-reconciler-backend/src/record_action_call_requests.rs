@@ -32,6 +32,9 @@ pub trait RecordActionCallRequests: HasVmId + HasLockOwnerId + HasTimestamp {
     /// previously emitted effect, and what becomes of the existing row was
     /// already decided when it was recorded or relocked).
     ///
+    /// A durable completion for the same key and effect also counts as
+    /// already recorded. Replay must not dispatch a call with a known result.
+    ///
     /// A record whose key exists with a **different payload** violates
     /// replay determinism (VM replay or codec nondeterminism) and must
     /// fail with [`ErrorKind::DivergentPayload`] — a data-integrity bug
@@ -53,9 +56,8 @@ pub enum RecordingSuccess<VmId> {
     /// Every record was freshly inserted, born locked with the given lock.
     AllRecorded,
 
-    /// The batch was fully processed, but these keys already existed with
-    /// byte-identical payloads and were left untouched.  The caller must
-    /// not deliver the corresponding calls.
+    /// These calls already have matching requests or durable completions.
+    /// The caller must not deliver them.
     SomeAlreadyRecorded(NEVec<ActionCallRequestKey<VmId>>),
 }
 

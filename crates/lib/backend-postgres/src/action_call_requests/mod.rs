@@ -150,6 +150,16 @@ impl waymark_action_effect_reconciler_backend::RecordActionCallRequests for Post
             SELECT t.*, $5, NOW() + ($6 * interval '1 microsecond'), $7
             FROM UNNEST($1::uuid[], $2::bigint[], $3::bigint[], $4::bytea[])
                 AS t(vm_id, promise_state_id, effect_number, request)
+            -- A replay can race the trigger moving a request to completions.
+            -- Inspect both at one statement snapshot. ON CONFLICT alone can
+            -- wait for the trigger's DELETE and then reinsert the request.
+            WHERE NOT EXISTS (
+                SELECT FROM action_call_requests r
+                WHERE (r.vm_id, r.promise_state_id) = (t.vm_id, t.promise_state_id)
+            ) AND NOT EXISTS (
+                SELECT FROM action_call_completions c
+                WHERE (c.vm_id, c.promise_state_id) = (t.vm_id, t.promise_state_id)
+            )
             -- Canonical lock order: replayed keys contend on existing
             -- rows through the conflict arbiter, so insert in primary
             -- key order like every other multi-row writer on the
@@ -219,10 +229,12 @@ impl waymark_action_effect_reconciler_backend::RecordActionCallRequests for Post
             SELECT t.vm_id, t.promise_state_id
             FROM UNNEST($1::uuid[], $2::bigint[], $3::bigint[], $4::bytea[])
                 AS t(vm_id, promise_state_id, effect_number, request)
-            JOIN action_call_requests existing
+            LEFT JOIN action_call_requests existing
                 USING (vm_id, promise_state_id)
-            WHERE (existing.effect_number, existing.request)
-                IS DISTINCT FROM (t.effect_number, t.request)
+            LEFT JOIN action_call_completions completed
+                USING (vm_id, promise_state_id)
+            WHERE (existing.effect_number, existing.request) <> (t.effect_number, t.request)
+               OR completed.effect_number <> t.effect_number
             "#,
         )
         .bind(&conflicted_vm_ids)

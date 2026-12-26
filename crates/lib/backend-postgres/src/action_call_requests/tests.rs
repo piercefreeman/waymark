@@ -430,6 +430,29 @@ async fn recording_a_completion_removes_the_request() {
         .await
         .expect("record completion");
 
+    // Replay from before dispatch, while the completion still awaits acknowledgement.
+    let replay = backend
+        .record_action_call_requests(
+            Utc::now(),
+            live_lock(uuid::Uuid::new_v4()),
+            nev![record(vm, 1, 10, b"call-1"), record(vm, 3, 12, b"call-3")].as_nonempty_slice(),
+        )
+        .await
+        .expect("replay completed request");
+    assert_eq!(
+        replay,
+        record_action_call_requests::RecordingSuccess::SomeAlreadyRecorded(nev![key(vm, 1)])
+    );
+
+    let divergent = backend
+        .record_action_call_requests(
+            Utc::now(),
+            live_lock(owner),
+            nev![record(vm, 1, 99, b"call-1")].as_nonempty_slice(),
+        )
+        .await;
+    assert!(matches!(divergent, Err(RecordError::DivergentPayload(_))));
+
     let statuses = backend
         .renew_action_call_request_locks(
             Utc::now(),
