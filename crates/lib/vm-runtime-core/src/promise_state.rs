@@ -185,6 +185,42 @@ mod tests {
         )
     }
 
+    /// A completion can be redelivered after the VM persists its outcome but
+    /// before acknowledgement. Even a conflicting delivery must leave it intact.
+    /// Run with `cargo kani -p waymark-vm-runtime-core --tests`.
+    #[cfg(kani)]
+    #[kani::proof]
+    #[kani::unwind(3)]
+    fn redelivery_preserves_the_first_outcome() {
+        let mut state =
+            PromiseState::Waiting(vec![PromiseWaiter::Await(continuation(RegisterId(0), 3))]);
+        let first = PromiseValue::Ready(TestMaterialValue::Int(kani::any()));
+        let rejected = kani::any();
+        let waiters = if rejected {
+            state.reject(TestException("A")).unwrap()
+        } else {
+            state.resolve(first.clone()).unwrap()
+        };
+        assert!(waiters.len() == 1);
+
+        if kani::any() {
+            let next = PromiseValue::Ready(TestMaterialValue::Int(kani::any()));
+            assert!(state.resolve(next.clone()).unwrap_err().new_value == next);
+        } else {
+            let next = TestException("B");
+            assert!(state.reject(next.clone()).unwrap_err().new_value == next);
+        }
+        match state {
+            PromiseState::Settled(SettledPromiseState::Resolved(value)) => {
+                assert!(!rejected && value == first);
+            }
+            PromiseState::Settled(SettledPromiseState::Rejected(error)) => {
+                assert!(rejected && error == TestException("A"));
+            }
+            PromiseState::Waiting(_) => panic!("redelivery reopened a settled promise"),
+        }
+    }
+
     #[test]
     fn resolve_waiting_promise_returns_continuations_and_marks_resolved() {
         let mut state =
